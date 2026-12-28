@@ -4,6 +4,21 @@ The stock firmware does not wake the host on a magic packet: while asleep it onl
 
 **Tested on one model only**: Tanix TX3 (S905W2, W155S1), Linux 6.18, with this driver. Other boxes may use another wake line or need another pulse length. You use it at your own risk.
 
+## Firmware version
+
+The script only accepts Amlogic's W1 Wi-Fi firmware **v1.8.0 of 2025-02-14**, the one in this repository. The `fw ver 0x1` printed by the driver is not this version number, so check the SHA-256:
+
+| File | SHA-256 |
+|---|---|
+| original, `firmware/w1_wifi_fw.bin` (212992 bytes) | `e4b91282a4a72b47ddd7daa1cea6051e7ba4144dc97b38f874ded421ac8b3b4d` |
+| patched, written by the script | `39cee31043bcfeeca6e113d90803da946e114cbe457bdddb7cdb959bb7d119ef` |
+
+```sh
+sha256sum /lib/firmware/aml/w1_wifi_fw.bin
+```
+
+The Bluetooth firmware is another file and is not touched: see [Bluetooth](LINUX_6.18.md#bluetooth).
+
 ## Build and install
 
 ```sh

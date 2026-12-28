@@ -1,4 +1,4 @@
-> **Branch `linux-6.18`**: fork of [sotux/aml_bt_modern](https://github.com/sotux/aml_bt_modern). The W1 Wi-Fi driver is ported to Linux 6.18, with fixes. It no longer builds on 5.15, and the Bluetooth modules are not ported. State, known problems and credits: [docs/LINUX_6.18.md](docs/LINUX_6.18.md). The text below is the original README.
+> **Branch `linux-6.18`**: fork of [sotux/aml_bt_modern](https://github.com/sotux/aml_bt_modern). **Only the W1 Wi-Fi driver (`wifi/w1`) is ported to Linux 6.18**, with fixes; it no longer builds on 5.15. The Bluetooth modules of this repository are left as they were, for 5.15. Bluetooth does work on 6.18 next to this driver, with other modules: see [Bluetooth](docs/LINUX_6.18.md#bluetooth). State, known problems and credits: [docs/LINUX_6.18.md](docs/LINUX_6.18.md). The text below is the original README.
 
 # AML Bluetooth Modern Driver - 项目说明
 
