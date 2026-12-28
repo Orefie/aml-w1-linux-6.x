@@ -15,7 +15,7 @@
 #include <linux/ieee80211.h>
 #include <linux/netdevice.h>
 #include <linux/numa.h>
-#include <net/page_pool.h>
+#include <net/page_pool/helpers.h>
 
 #include "w1_internal.h"
 #include "wifi_hal_com.h"
@@ -169,7 +169,6 @@ static struct sk_buff *w1_rx_alloc_skb(struct w1_dev *w1, u32 len)
 void w1_rx_init(struct w1_dev *w1)
 {
 	struct page_pool_params params = {
-		.flags = PP_FLAG_PAGE_FRAG,
 		.order = W1_RX_POOL_ORDER,
 		.pool_size = W1_RX_POOL_SIZE,
 		.nid = NUMA_NO_NODE,

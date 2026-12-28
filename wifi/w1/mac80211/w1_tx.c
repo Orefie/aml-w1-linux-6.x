@@ -8,7 +8,7 @@
 #include <linux/slab.h>
 #include <linux/skbuff.h>
 #include <linux/ieee80211.h>
-#include <asm/unaligned.h>
+#include <linux/unaligned.h>
 
 #include "w1_internal.h"
 #include "wifi_hal_com.h"
@@ -627,7 +627,8 @@ static void w1_tx_report_skb(struct w1_dev *w1, struct sk_buff *skb,
 			info->flags |= IEEE80211_TX_STAT_ACK;
 			if (ack_rssi) {
 				info->status.ack_signal = ack_rssi;
-				info->status.is_valid_ack_signal = true;
+				info->status.flags |=
+					IEEE80211_TX_STATUS_ACK_SIGNAL_VALID;
 			}
 		} else if (info->flags & IEEE80211_TX_CTL_NO_ACK) {
 			info->flags |= IEEE80211_TX_STAT_NOACK_TRANSMITTED;

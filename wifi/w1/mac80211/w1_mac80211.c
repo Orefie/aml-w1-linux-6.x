@@ -12,7 +12,7 @@
 #include <linux/pm_wakeup.h>
 #include <net/addrconf.h>
 #include <net/mac80211.h>
-#include <asm/unaligned.h>
+#include <linux/unaligned.h>
 
 #include "w1_internal.h"
 #include "wifi_hal_com.h"
@@ -247,7 +247,7 @@ static int w1_op_start(struct ieee80211_hw *hw)
 	return 0;
 }
 
-static void w1_op_stop(struct ieee80211_hw *hw)
+static void w1_op_stop(struct ieee80211_hw *hw, bool suspend)
 {
 	struct w1_dev *w1 = hw->priv;
 
@@ -333,7 +333,7 @@ static int w1_op_change_interface(struct ieee80211_hw *hw,
 	return 0;
 }
 
-static int w1_op_config(struct ieee80211_hw *hw, u32 changed)
+static int w1_op_config(struct ieee80211_hw *hw, int radio_idx, u32 changed)
 {
 	struct w1_dev *w1 = hw->priv;
 	struct ieee80211_conf *conf = &hw->conf;
@@ -370,7 +370,7 @@ static void w1_ap_update_beacon(struct w1_dev *w1,
 	if (!w1_is_ap_vif(vif))
 		return;
 
-	skb = ieee80211_beacon_get(w1->hw, vif);
+	skb = ieee80211_beacon_get(w1->hw, vif, 0);
 	if (!skb) {
 		if (w1_debug)
 			pr_info("aml_w1: no AP beacon template available\n");
@@ -465,10 +465,11 @@ static int w1_op_cancel_remain_on_channel(struct ieee80211_hw *hw,
 }
 
 static int w1_op_start_ap(struct ieee80211_hw *hw,
-			  struct ieee80211_vif *vif)
+			  struct ieee80211_vif *vif,
+			  struct ieee80211_bss_conf *link_conf)
 {
 	struct w1_dev *w1 = hw->priv;
-	const struct cfg80211_chan_def *chandef = &vif->bss_conf.chandef;
+	const struct cfg80211_chan_def *chandef = &link_conf->chanreq.oper;
 
 	if (!chandef->chan)
 		chandef = &hw->conf.chandef;
@@ -502,14 +503,15 @@ static int w1_op_start_ap(struct ieee80211_hw *hw,
 
 	w1_set_preamble(w1, vif->bss_conf.use_short_preamble);
 	w1_set_slot_time(w1,
-		(vif->bss_conf.chandef.chan &&
-		 vif->bss_conf.chandef.chan->band == NL80211_BAND_5GHZ) ||
+		(link_conf->chanreq.oper.chan &&
+		 link_conf->chanreq.oper.chan->band == NL80211_BAND_5GHZ) ||
 		vif->bss_conf.use_short_slot ? 9 : 20);
 	return 0;
 }
 
 static void w1_op_stop_ap(struct ieee80211_hw *hw,
-			  struct ieee80211_vif *vif)
+			  struct ieee80211_vif *vif,
+			  struct ieee80211_bss_conf *link_conf)
 {
 	struct w1_dev *w1 = hw->priv;
 
@@ -528,7 +530,7 @@ static void w1_op_stop_ap(struct ieee80211_hw *hw,
 static void w1_op_bss_info_changed(struct ieee80211_hw *hw,
 				   struct ieee80211_vif *vif,
 				   struct ieee80211_bss_conf *info,
-				   u32 changed)
+				   u64 changed)
 {
 	struct w1_dev *w1 = hw->priv;
 	bool ap = w1_is_ap_vif(vif);
@@ -571,8 +573,8 @@ static void w1_op_bss_info_changed(struct ieee80211_hw *hw,
 	} else if (changed & BSS_CHANGED_ASSOC) {
 		bool was_associated = w1->associated;
 
-		w1->associated = info->assoc;
-		if (info->assoc) {
+		w1->associated = vif->cfg.assoc;
+		if (vif->cfg.assoc) {
 			w1->sta_id = 1;
 			if (!was_associated)
 				w1_connect_channel(w1);
@@ -608,7 +610,8 @@ static void w1_op_configure_filter(struct ieee80211_hw *hw,
 		FIF_BCN_PRBRESP_PROMISC | FIF_PROBE_REQ;
 }
 
-static int w1_op_set_rts_threshold(struct ieee80211_hw *hw, u32 value)
+static int w1_op_set_rts_threshold(struct ieee80211_hw *hw, int radio_idx,
+				   u32 value)
 {
 	struct w1_dev *w1 = hw->priv;
 
@@ -617,13 +620,15 @@ static int w1_op_set_rts_threshold(struct ieee80211_hw *hw, u32 value)
 	return 0;
 }
 
-static int w1_op_set_frag_threshold(struct ieee80211_hw *hw, u32 value)
+static int w1_op_set_frag_threshold(struct ieee80211_hw *hw, int radio_idx,
+				    u32 value)
 {
 	return 0;
 }
 
 static int w1_op_conf_tx(struct ieee80211_hw *hw,
-			 struct ieee80211_vif *vif, u16 ac,
+			 struct ieee80211_vif *vif,
+			 unsigned int link_id, u16 ac,
 			 const struct ieee80211_tx_queue_params *params)
 {
 	static const u8 w1_ac_map[4] = { 3, 2, 0, 1 };
@@ -668,9 +673,10 @@ static int w1_op_sta_state(struct ieee80211_hw *hw,
 	struct w1_dev *w1 = hw->priv;
 	bool ap = w1_is_ap_vif(vif);
 
-	if (sta->max_amsdu_len &&
-	    sta->max_amsdu_len > W1_MAX_AMSDU_LEN)
-		sta->max_amsdu_len = W1_MAX_AMSDU_LEN;
+	if (sta->deflink.agg.max_amsdu_len > W1_MAX_AMSDU_LEN) {
+		sta->deflink.agg.max_amsdu_len = W1_MAX_AMSDU_LEN;
+		ieee80211_sta_recalc_aggregates(sta);
+	}
 
 	if (old_state < IEEE80211_STA_ASSOC &&
 	    new_state >= IEEE80211_STA_ASSOC) {
@@ -957,6 +963,10 @@ static void w1_op_set_wakeup(struct ieee80211_hw *hw, bool enabled)
 
 static const struct ieee80211_ops w1_ops = {
 	.tx = w1_tx,
+	.add_chanctx = ieee80211_emulate_add_chanctx,
+	.remove_chanctx = ieee80211_emulate_remove_chanctx,
+	.change_chanctx = ieee80211_emulate_change_chanctx,
+	.switch_vif_chanctx = ieee80211_emulate_switch_vif_chanctx,
 	.wake_tx_queue = w1_wake_tx_queue,
 	.start = w1_op_start,
 	.stop = w1_op_stop,
