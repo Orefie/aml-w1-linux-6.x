@@ -890,6 +890,8 @@ static void w1_tx_send_queue(struct w1_dev *w1)
 			w1_tx_alloc_agg(w1, slots, n);
 		w1->tx_page_free -= total_pages;
 		w1->tx_inflight += n;
+		if (!w1->tx_pending_since)
+			w1->tx_pending_since = jiffies | 1;
 		w1->tx_wait_since = 0;
 		spin_unlock_bh(&w1->tx_slot_lock);
 
@@ -960,6 +962,37 @@ static void w1_tx_free_all_slots(struct w1_dev *w1)
 	spin_unlock_bh(&w1->tx_slot_lock);
 }
 
+/* Give every pending frame back to mac80211 (IRQ and tx_work stopped) */
+void w1_tx_return_all(struct w1_dev *w1)
+{
+	struct sk_buff_head frames;
+	struct sk_buff *skb;
+	int i;
+
+	__skb_queue_head_init(&frames);
+	while ((skb = skb_dequeue(&w1->tx_queue)) != NULL)
+		__skb_queue_tail(&frames, skb);
+	w1_tx_meta_clear(w1);
+
+	spin_lock_bh(&w1->tx_slot_lock);
+	memset(w1->tx_aggs, 0, sizeof(w1->tx_aggs));
+	for (i = 0; i < W1_TX_SLOTS; i++) {
+		if (!w1->tx_slots[i].used)
+			continue;
+		skb = w1->tx_slots[i].skb;
+		w1_tx_free_slot(w1, i);
+		if (skb)
+			__skb_queue_tail(&frames, skb);
+	}
+	w1->tx_inflight = 0;
+	w1->tx_wait_since = 0;
+	w1->tx_pending_since = 0;
+	spin_unlock_bh(&w1->tx_slot_lock);
+
+	while ((skb = __skb_dequeue(&frames)) != NULL)
+		ieee80211_free_txskb(w1->hw, skb);
+}
+
 /* Collect what the chip finished while its interrupt was off.  Call it with
  * the interrupt off: the handler uses the same buffer and counters.
  */
@@ -970,6 +1003,7 @@ void w1_tx_resume_sync(struct w1_dev *w1)
 	w1_tx_complete_irq(w1);
 	spin_lock_bh(&w1->tx_slot_lock);
 	w1->tx_wait_since = 0;
+	w1->tx_pending_since = w1->tx_inflight ? jiffies | 1 : 0;
 	spin_unlock_bh(&w1->tx_slot_lock);
 }
 
@@ -1067,6 +1101,7 @@ void w1_tx_complete_process(struct w1_dev *w1)
 
 		i = w1->tx_done_counter % WIFI_MAX_TXFRAME;
 		w1->tx_done_counter++;
+		WRITE_ONCE(w1->tx_pending_since, 0);
 		status = &txc->tx_status[i].txstatus;
 		id = status->callbackid;
 

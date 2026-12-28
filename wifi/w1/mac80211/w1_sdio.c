@@ -690,6 +690,7 @@ int w1_send_cmd(struct w1_dev *w1, void *cmd, size_t len)
 			break;
 		}
 		if (loop++ > 10000) {
+			WRITE_ONCE(w1->cmd_timeout, true);
 			mutex_unlock(&w1->io_lock);
 			return -ETIMEDOUT;
 		}
@@ -726,6 +727,7 @@ int w1_send_cmd_sync(struct w1_dev *w1, void *cmd, size_t len)
 			return ((u8 *)cmd)[0] == cmd_id ? 0 : -EIO;
 		}
 		if (loop++ > 10000) {
+			WRITE_ONCE(w1->cmd_timeout, true);
 			mutex_unlock(&w1->io_lock);
 			return -ETIMEDOUT;
 		}
@@ -956,6 +958,52 @@ void w1_hw_remove(struct w1_dev *w1)
 
 	kfree(w1->hif);
 	w1->hif = NULL;
+}
+
+/* Open the host interrupt again, in case one was only missed */
+void w1_reopen_irq(struct w1_dev *w1)
+{
+	w1->hif->hif_ops.hi_write_word(RG_WIFI_IF_FW2HST_CLR, SDIO_FW2HOST_EN);
+}
+
+/* Same sequence as w1_hw_probe(), on a chip that stopped answering */
+int w1_restart_chip(struct w1_dev *w1)
+{
+	const struct w1_sdio_bus_ops *bus = w1_sdio_ops();
+	int try, ret = -EIO;
+
+	for (try = 1; try <= 3; try++) {
+		w1->fw_ps_status = HAL_FW_IN_ACTIVE;
+		w1->ps_enabled = false;
+		w1->suspended = false;
+		bus->set_in_insmod(true);
+		bus->set_probe_done(false);
+
+		w1_sdio_calibration(w1);
+		w1_pmu_power_on(w1);
+		ret = w1_download_firmware(w1);
+		if (!ret)
+			ret = w1_wait_device_id(w1);
+		if (!ret) {
+			w1_host_init(w1);
+			w1_set_mac_control_default(w1);
+			w1_fill_rx_fifo(w1);
+			w1_rx_flush(w1);
+			WRITE_ONCE(w1->cmd_timeout, false);
+			w1_rf_init(w1);
+			w1_set_coexist_en(w1, 1);
+			if (READ_ONCE(w1->cmd_timeout))
+				ret = -ETIMEDOUT;
+		}
+		bus->set_probe_done(true);
+		bus->set_in_insmod(false);
+		pr_warn("aml_w1: chip restart, try %d: %d\n", try, ret);
+		if (!ret)
+			return 0;
+		/* longer than the cached PMU check of aml_sdio */
+		msleep(600);
+	}
+	return ret;
 }
 
 int w1_hw_start(struct w1_dev *w1)
