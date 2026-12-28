@@ -24,7 +24,7 @@ endif
 ifneq ($(KERNELRELEASE),)
 
 obj-m += aml_sdio.o
-aml_sdio-objs += w1_sdio/w1_sdio.o
+aml_sdio-objs += w1_sdio/w1_sdio.o wifi_dt.o
 
 ccflags-y += -I$(src) -I$(src)/../common
 ccflags-y += -D$(SYSTEM_TYPE)

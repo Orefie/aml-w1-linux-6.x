@@ -10,6 +10,7 @@
 #include "rf_d_top_reg.h"
 #include "wifi_coex_addr.h"
 #include "w1_sdio_bus_ops.h"
+#include "../wifi_glue.h"
 
 struct amlw1_hwif_sdio w1_g_w1_hwif_sdio;
 struct amlw1_hif_ops w1_g_w1_hif_ops;
@@ -1822,6 +1823,9 @@ EXPORT_SYMBOL_GPL(w1_get_sdio_bus_ops);
 static int aml_w1_sdio_insmod(void)
 {
     int ret;
+    ret = wifi_dt_register();
+    if (ret)
+        pr_warn("wifi_dt_register failed: %d\n", ret);
     ret = aml_init_wlan_mem();
     if (ret) {
         PRINT("aml_init_wlan_mem err: %d \n", ret);
@@ -1829,6 +1833,8 @@ static int aml_w1_sdio_insmod(void)
     }
 
     w1_aml_w1_sdio_init();
+    /* unloading while the Wi-Fi interrupt is mapped is not supported */
+    __module_get(THIS_MODULE);
     pr_debug("%s(%d) start...\n",__func__, __LINE__);
     return 0;
 }
