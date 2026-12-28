@@ -713,6 +713,8 @@ int w1_send_cmd(struct w1_dev *w1, void *cmd, size_t len)
 	struct _FIFO_SHARE_CTRL *fifo = &hif->CmdDownFifo;
 	unsigned int loop = 0;
 
+	if (READ_ONCE(w1->powering_off))
+		return -ENODEV;
 	if (!w1_sdio_ops()->wifi_sdio_access())
 		return -EIO;
 	if (!fifo->FDN || len > fifo->FDL)
