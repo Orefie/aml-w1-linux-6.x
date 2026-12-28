@@ -25,6 +25,7 @@
 #include "wifi_hal_txdesc.h"
 #include "patch_fi_cmd.h"
 #include "wifi_aon_addr.h"
+#include "chip_intf_reg.h"
 #include "w1_sdio_bus_ops.h"
 
 #define W1_WIFI_FW_NAME "aml/w1_wifi_fw.bin"
@@ -203,7 +204,50 @@ static unsigned char w1_pmu_status(struct w1_dev *w1)
 						RG_SDIO_PMU_STATUS);
 }
 
-static void w1_pmu_power_on(struct w1_dev *w1)
+/* Power the Wi-Fi part off, as the vendor recovery does: PHY, MAC and CPU in
+ * reset, PMU forced to sleep. The Bluetooth part has its own PMU registers.
+ */
+static void w1_pmu_power_off(struct w1_dev *w1)
+{
+	struct hw_interface *hif = w1->hif;
+	RG_BG_A16_FIELD_T reg_bg16;
+	RG_BG_A12_FIELD_T reg_bg12;
+	unsigned int reg;
+
+	/* rf dig back to dvdd09_ao, then its ldo and bg ldo off */
+	reg_bg16.data = hif->hif_ops.hi_read_word(RG_BG_A16);
+	reg_bg16.b.RG_WF_SLEEP_ENB = 0;
+	hif->hif_ops.hi_write_word(RG_BG_A16, reg_bg16.data);
+	reg_bg16.b.RG_WF_DVDD_LDO_EN = 0;
+	hif->hif_ops.hi_write_word(RG_BG_A16, reg_bg16.data);
+	msleep(2);
+	reg_bg12.data = hif->hif_ops.hi_read_word(RG_BG_A12);
+	reg_bg12.b.RG_WF_BG_EN = 0;
+	hif->hif_ops.hi_write_word(RG_BG_A12, reg_bg12.data);
+
+	reg = hif->hif_ops.hi_read_word(RG_AON_A29);
+	hif->hif_ops.hi_write_word(RG_AON_A29, reg | BIT(1) | BIT(0));
+
+	hif->hif_ops.hi_write_word(RG_PMU_A12, 0xbea2e);
+	hif->hif_ops.hi_write_word(RG_PMU_A14, 0x1);
+	hif->hif_ops.hi_write_word(RG_PMU_A16, 0x0);
+	msleep(2);
+	hif->hif_ops.hi_write_word(RG_PMU_A18, 0x8700);
+	hif->hif_ops.hi_write_word(RG_PMU_A20, 0x3ff01ff);
+	hif->hif_ops.hi_write_word(RG_PMU_A17, 0x703);
+
+	/* rf idle */
+	reg = hif->hif_ops.hi_read_word(RG_AON_A30);
+	hif->hif_ops.hi_write_word(RG_AON_A30, reg | BIT(12));
+
+	hif->hif_ops.hi_write_word(RG_PMU_A22, 0x707);
+	hif->hif_ops.hi_write_word(RG_INTF_CPU_CLK, 0x4f070001);
+	hif->hif_ops.hi_bottom_write8(SDIO_FUNC1, RG_SDIO_PMU_HOST_REQ,
+				      (PMU_SLEEP_MODE << 1) | BIT(0));
+	msleep(50);
+}
+
+static void w1_pmu_power_on(struct w1_dev *w1, bool restart)
 {
 	struct hw_interface *hif = w1->hif;
 	unsigned char host_req_status;
@@ -238,7 +282,7 @@ static void w1_pmu_power_on(struct w1_dev *w1)
 	hif->hif_ops.hi_write_word(RG_BG_A16, reg_bg16.data);
 	msleep(2);
 
-	hif->hif_ops.hi_write_word(RG_PMU_A12, 0x2a2c);
+	hif->hif_ops.hi_write_word(RG_PMU_A12, restart ? 0x16a2c : 0x2a2c);
 	hif->hif_ops.hi_write_word(RG_PMU_A14, 0x1);
 	hif->hif_ops.hi_write_word(RG_PMU_A17, 0x700);
 	hif->hif_ops.hi_write_word(RG_PMU_A20, 0x0);
@@ -873,7 +917,7 @@ int w1_hw_probe(struct w1_dev *w1, struct device *dev)
 			    WIFI_POWER_CHANGE_SHIFT);
 
 	w1_sdio_calibration(w1);
-	w1_pmu_power_on(w1);
+	w1_pmu_power_on(w1, false);
 
 	ret = w1_download_firmware(w1);
 	if (ret)
@@ -980,7 +1024,8 @@ int w1_restart_chip(struct w1_dev *w1)
 		bus->set_probe_done(false);
 
 		w1_sdio_calibration(w1);
-		w1_pmu_power_on(w1);
+		w1_pmu_power_off(w1);
+		w1_pmu_power_on(w1, true);
 		ret = w1_download_firmware(w1);
 		if (!ret)
 			ret = w1_wait_device_id(w1);
