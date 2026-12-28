@@ -1114,6 +1114,19 @@ int w1_set_suspend(struct w1_dev *w1, bool enable, u8 mode, u32 filters)
 		cmd.deepsleep = (mode == 2);
 	}
 	cmd.filters = filters;
+	if (enable && !w1->ap_mode) {
+		struct hal_private *hal_priv = hal_get_priv();
+		u64 *pn = (u64 *)&hal_priv->uRepCnt[0][1].txPN[TX_UNICAST_REPCNT_ID];
+		unsigned long flags;
+
+		/* The chip answers ARP on its own: it goes on from our packet
+		 * number, and we skip ahead of whatever it may use.
+		 */
+		spin_lock_irqsave(&hal_priv->pn_spinlock, flags);
+		memcpy(cmd.PN, pn, sizeof(*pn));
+		*pn += BIT(24);
+		spin_unlock_irqrestore(&hal_priv->pn_spinlock, flags);
+	}
 	if (w1_debug)
 		pr_info("aml_w1: %s mode=%u filters=0x%x\n",
 			enable ? "suspend" : "resume", mode, filters);
