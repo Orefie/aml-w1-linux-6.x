@@ -23,7 +23,7 @@ Bluetooth firmware (`aml/w1_bt_fw_uart.bin`), unmodified. The version is the one
 | Version | Released | SHA-256 | Where |
 |---|---|---|---|
 | `5a.30` | 2025-11-19 | `07e04ab5…` | on the box used for the tests above. Not in this repository, published by [Khadas](https://github.com/khadas) |
-| `52.26` | August 2025 | `21ceb1b3…` | `firmware/w1_bt_fw_uart.bin` of this repository, in daily use on our second box |
+| `52.26` | August 2025 | `21ceb1b3…` | `firmware/w1_bt_fw_uart.bin` of this repository, used before |
 
 The Bluetooth modules of this repository (`core/`, `transport/`, `platform/`) are unchanged. They were written for Linux 5.15, and we have neither built nor tested them on 6.18.
 
