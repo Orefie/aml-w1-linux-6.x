@@ -133,6 +133,12 @@ struct w1_dev {
 	u16 tx_page_free;
 	u16 tx_inflight;
 	unsigned long tx_wait_since;
+	unsigned long tx_pending_since;	/* first frame sent since the last completion, 0 = none */
+	unsigned long last_restart;
+	bool irq_reopened;
+	bool cmd_timeout;
+	bool restart_pending;
+	struct delayed_work watchdog;
 	u8 tx_done_counter;
 	u16 tx_page_done_counter;
 	u8 fw_event_counter;
@@ -180,6 +186,9 @@ int w1_hw_probe(struct w1_dev *w1, struct device *dev);
 void w1_hw_remove(struct w1_dev *w1);
 int w1_hw_start(struct w1_dev *w1);
 void w1_hw_stop(struct w1_dev *w1);
+int w1_restart_chip(struct w1_dev *w1);
+void w1_reopen_irq(struct w1_dev *w1);
+void w1_tx_return_all(struct w1_dev *w1);
 
 int w1_send_cmd(struct w1_dev *w1, void *cmd, size_t len);
 int w1_send_cmd_sync(struct w1_dev *w1, void *cmd, size_t len);

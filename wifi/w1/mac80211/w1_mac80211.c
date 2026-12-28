@@ -232,17 +232,111 @@ static const u32 w1_cipher_suites[] = {
 	WLAN_CIPHER_SUITE_BIP_GMAC_256,
 };
 
+#define W1_REOPEN_IRQ_MS	3000
+#define W1_CHIP_MUTE_MS		6000
+#define W1_RESTART_GAP_MS	15000
+
+static bool restart_now;
+module_param(restart_now, bool, 0644);
+MODULE_PARM_DESC(restart_now, "Test: restart the chip now");
+static unsigned int restarts;
+module_param(restarts, uint, 0444);
+MODULE_PARM_DESC(restarts, "Chip restarts since the driver was loaded");
+
+static void w1_watchdog_work(struct work_struct *work)
+{
+	struct w1_dev *w1 = container_of(to_delayed_work(work),
+					 struct w1_dev, watchdog);
+	unsigned long since;
+	const char *reason = NULL;
+
+	if (!READ_ONCE(w1->device_started))
+		return;
+	if (w1->suspended)
+		goto out;
+
+	spin_lock_bh(&w1->tx_slot_lock);
+	/* nothing can be sent any more: count that as waiting too */
+	if (!w1->tx_pending_since && w1->tx_inflight &&
+	    !skb_queue_empty_lockless(&w1->tx_queue))
+		w1->tx_pending_since = jiffies | 1;
+	since = w1->tx_pending_since;
+	spin_unlock_bh(&w1->tx_slot_lock);
+
+	if (!since)
+		w1->irq_reopened = false;
+	if (restart_now) {
+		reason = "test";
+	} else if (READ_ONCE(w1->cmd_timeout)) {
+		reason = "command timeout";
+	} else if (since && time_after(jiffies, since +
+				       msecs_to_jiffies(W1_CHIP_MUTE_MS))) {
+		reason = "no TX completion";
+	} else if (since && !w1->irq_reopened &&
+		   time_after(jiffies, since +
+			      msecs_to_jiffies(W1_REOPEN_IRQ_MS))) {
+		w1->irq_reopened = true;
+		w1_reopen_irq(w1);
+	}
+
+	if (!reason ||
+	    (w1->last_restart &&
+	     time_before(jiffies, w1->last_restart +
+			 msecs_to_jiffies(W1_RESTART_GAP_MS))))
+		goto out;
+
+	pr_warn("aml_w1: chip restart needed (%s), inflight %u, queue %u\n",
+		reason, w1->tx_inflight, skb_queue_len(&w1->tx_queue));
+	restarts++;
+	restart_now = false;
+	w1->restart_pending = true;
+	w1_hw_stop(w1);
+	cancel_delayed_work_sync(&w1->tx_work);
+	cancel_delayed_work_sync(&w1->roc_work);
+	w1->roc_active = false;
+	w1->roc_saved_valid = false;
+	w1->beacon_enabled = false;
+	w1_tx_return_all(w1);
+	/* op_start() then runs with the chip stopped */
+	ieee80211_restart_hw(w1->hw);
+	return;
+out:
+	queue_delayed_work(system_wq, &w1->watchdog, HZ);
+}
+
 static int w1_op_start(struct ieee80211_hw *hw)
 {
 	struct w1_dev *w1 = hw->priv;
+	bool restarted = w1->restart_pending;
 	int ret;
 
+	if (restarted) {
+		ret = w1_restart_chip(w1);
+		w1->last_restart = jiffies | 1;
+		if (ret)
+			return ret;
+		w1->restart_pending = false;
+	}
+	w1->irq_reopened = false;
+	WRITE_ONCE(w1->cmd_timeout, false);
+	WRITE_ONCE(w1->tx_pending_since, 0);
 	/* the interrupt is requested in w1_hw_start() */
 	w1_tx_resume_sync(w1);
 
 	ret = w1_hw_start(w1);
 	if (ret)
 		return ret;
+	if (restarted) {
+		w1_clear_sta_table(w1);
+		w1_ba_clear_all(w1);
+		/* TX packet numbers restart at 1 with the keys: a new
+		 * connection is needed, the AP would drop our frames.
+		 */
+		if (w1->vif && w1->associated &&
+		    w1->vif->type == NL80211_IFTYPE_STATION)
+			ieee80211_hw_restart_disconnect(w1->vif);
+	}
+	queue_delayed_work(system_wq, &w1->watchdog, HZ);
 
 	w1_remove_all_keys(w1);
 	if (!w1->ap_mode)
@@ -264,6 +358,7 @@ static void w1_op_stop(struct ieee80211_hw *hw, bool suspend)
 {
 	struct w1_dev *w1 = hw->priv;
 
+	cancel_delayed_work_sync(&w1->watchdog);
 	w1_set_power_save(w1, false);
 	cancel_work_sync(&w1->rx_level_work);
 	cancel_delayed_work_sync(&w1->roc_work);
@@ -1060,6 +1155,7 @@ static int __init w1_init(void)
 	w1->hw = hw;
 	spin_lock_init(&w1->sta_lock);
 	INIT_DELAYED_WORK(&w1->roc_work, w1_roc_work);
+	INIT_DELAYED_WORK(&w1->watchdog, w1_watchdog_work);
 	INIT_WORK(&w1->rx_level_work, w1_rx_level_work);
 	w1->rx_level = W1_RX_LEVEL_DEFAULT;
 	hw->queues = 4;
