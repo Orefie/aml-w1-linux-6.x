@@ -26,6 +26,28 @@
 #define W1_RX_POOL_ORDER	2
 #define W1_RX_POOL_SIZE	256
 
+/* Put back the CCMP header the chip has removed, for the replay check */
+static bool w1_rx_restore_iv(struct sk_buff *skb, const HW_RxDescripter_bit *rxd)
+{
+	unsigned int hdrlen;
+	u8 *iv;
+
+	if (rxd->RxDecryptType != RX_PHY_CCMP || rxd->keymiss_err)
+		return false;
+	hdrlen = ieee80211_hdrlen(((struct ieee80211_hdr *)skb->data)->frame_control);
+	if (skb->len < hdrlen || skb_headroom(skb) < IEEE80211_CCMP_HDR_LEN)
+		return false;
+	skb_push(skb, IEEE80211_CCMP_HDR_LEN);
+	memmove(skb->data, skb->data + IEEE80211_CCMP_HDR_LEN, hdrlen);
+	iv = skb->data + hdrlen;
+	iv[0] = rxd->PN[0];
+	iv[1] = rxd->PN[1];
+	iv[2] = 0;
+	iv[3] = BIT(5) | (rxd->key_id << 6);
+	memcpy(iv + 4, &rxd->PN[2], 4);
+	return true;
+}
+
 static void w1_rx_fill_status(struct w1_dev *w1, struct sk_buff *skb,
 			      const HW_RxDescripter_bit *rxd)
 {
@@ -126,6 +148,8 @@ static void w1_rx_deliver(struct w1_dev *w1, struct sk_buff *skb,
 			  const HW_RxDescripter_bit *rxd,
 			  struct list_head *rx_list)
 {
+	bool iv;
+
 	if (w1_debug && skb->len >= 10) {
 		u16 fc = get_unaligned_le16(skb->data);
 		bool is_mgmt = ieee80211_is_mgmt(fc);
@@ -155,7 +179,10 @@ static void w1_rx_deliver(struct w1_dev *w1, struct sk_buff *skb,
 		return;
 	}
 
+	iv = w1_rx_restore_iv(skb, rxd);
 	w1_rx_fill_status(w1, skb, rxd);
+	if (iv)
+		IEEE80211_SKB_RXCB(skb)->flag &= ~RX_FLAG_IV_STRIPPED;
 	w1_rx_track_beacon(w1, skb, rxd);
 	ieee80211_rx_list(w1->hw, NULL, skb, rx_list);
 }
