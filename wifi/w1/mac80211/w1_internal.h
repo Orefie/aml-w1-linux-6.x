@@ -12,6 +12,7 @@
 #include <linux/spinlock.h>
 #include <linux/mutex.h>
 #include <linux/etherdevice.h>
+#include <linux/notifier.h>
 #include <net/mac80211.h>
 
 #define W1_TX_SLOTS			128
@@ -138,6 +139,8 @@ struct w1_dev {
 	bool irq_reopened;
 	bool cmd_timeout;
 	bool restart_pending;
+	bool powering_off;
+	struct notifier_block reboot_nb;
 	struct delayed_work watchdog;
 	u8 tx_done_counter;
 	u16 tx_page_done_counter;

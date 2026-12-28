@@ -13,6 +13,7 @@
 #include <net/addrconf.h>
 #include <net/mac80211.h>
 #include <asm/unaligned.h>
+#include <linux/reboot.h>
 
 #include "w1_internal.h"
 #include "wifi_hal_com.h"
@@ -250,7 +251,7 @@ static void w1_watchdog_work(struct work_struct *work)
 	unsigned long since;
 	const char *reason = NULL;
 
-	if (!READ_ONCE(w1->device_started))
+	if (!READ_ONCE(w1->device_started) || READ_ONCE(w1->powering_off))
 		return;
 	if (w1->suspended)
 		goto out;
@@ -304,11 +305,27 @@ out:
 	queue_delayed_work(system_wq, &w1->watchdog, HZ);
 }
 
+static int w1_reboot_notify(struct notifier_block *nb, unsigned long action,
+			    void *data)
+{
+	struct w1_dev *w1 = container_of(nb, struct w1_dev, reboot_nb);
+
+	WRITE_ONCE(w1->powering_off, true);
+	cancel_delayed_work_sync(&w1->watchdog);
+	w1_hw_stop(w1);
+	cancel_delayed_work_sync(&w1->tx_work);
+	cancel_delayed_work_sync(&w1->roc_work);
+	return NOTIFY_DONE;
+}
+
 static int w1_op_start(struct ieee80211_hw *hw)
 {
 	struct w1_dev *w1 = hw->priv;
 	bool restarted = w1->restart_pending;
 	int ret;
+
+	if (READ_ONCE(w1->powering_off))
+		return -ENODEV;
 
 	if (restarted) {
 		ret = w1_restart_chip(w1);
@@ -1210,6 +1227,8 @@ static int __init w1_init(void)
 		goto err_free;
 	}
 
+	w1->reboot_nb.notifier_call = w1_reboot_notify;
+	register_reboot_notifier(&w1->reboot_nb);
 	pr_info("aml_w1: registered mac80211 device %s\n",
 		wiphy_name(hw->wiphy));
 	return 0;
@@ -1227,6 +1246,7 @@ static void __exit w1_exit(void)
 	if (!w1)
 		return;
 	hw = w1->hw;
+	unregister_reboot_notifier(&w1->reboot_nb);
 	cancel_delayed_work_sync(&w1->roc_work);
 	ieee80211_unregister_hw(hw);
 	w1_hw_remove(w1);
