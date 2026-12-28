@@ -1,4 +1,5 @@
 #include "w1_sdio.h"
+#include <linux/unaligned.h>
 #include <linux/mutex.h>
 #include <linux/sched.h>
 
@@ -422,6 +423,37 @@ static int aml_w1_sdio_check_alive(void)
 }
 
 //cmd53
+/*
+ * Checked read. A marker is put in the first and last word before the
+ * transfer: if it is still there afterwards, the data did not reach memory.
+ */
+#define W1_READ_MARKER 0x5ac3913cU
+#define W1_READ_TRIES 3
+
+static int w1_sdio_checked_read(unsigned char func_num, int incr_addr, int addr, void *buf, size_t len)
+{
+    bool marked = len >= sizeof(u32);
+    int try, result;
+
+    for (try = 1; try <= W1_READ_TRIES; try++) {
+        bool stale = false;
+
+        if (marked) {
+            put_unaligned(W1_READ_MARKER, (u32 *)buf);
+            put_unaligned(W1_READ_MARKER, (u32 *)(buf + len - sizeof(u32)));
+        }
+        result = _aml_w1_sdio_request_buffer(func_num, incr_addr, SDIO_READ, addr, buf, len);
+        if (marked && result == SDIOH_API_RC_SUCCESS)
+            stale = get_unaligned((u32 *)buf) == W1_READ_MARKER ||
+                    get_unaligned((u32 *)(buf + len - sizeof(u32))) == W1_READ_MARKER;
+        if (result == SDIOH_API_RC_SUCCESS && !stale)
+            return result;
+        pr_err_ratelimited("aml_w1: sdio read %s, func %d addr 0x%x len %zu, try %d\n",
+                           stale ? "returned old data" : "failed", func_num, addr, len, try);
+    }
+    return SDIOH_API_RC_FAIL;
+}
+
 static int aml_w1_sdio_bottom_read(unsigned char func_num, int addr, void *buf, size_t len, int incr_addr)
 {
     void *kmalloc_buf = NULL;
@@ -512,11 +544,12 @@ static int aml_w1_sdio_bottom_read(unsigned char func_num, int addr, void *buf, 
         return SDIOH_API_RC_FAIL;
     }
 
-    result = _aml_w1_sdio_request_buffer(func_num, incr_addr, SDIO_READ, addr, kmalloc_buf, len);
+    result = w1_sdio_checked_read(func_num, incr_addr, addr, kmalloc_buf, len);
 
     if (func_num != SDIO_FUNC6)
     {
-        memcpy(buf, kmalloc_buf, len);
+        if (result == SDIOH_API_RC_SUCCESS)
+            memcpy(buf, kmalloc_buf, len);
         if (need_free_buf)
             kfree(kmalloc_buf);
     }
@@ -845,7 +878,7 @@ static void   aml_w1_sdio_write_reg8(unsigned long sram_addr, unsigned long sram
 
 static unsigned long  aml_w1_sdio_read_reg32(unsigned long sram_addr)
 {
-    unsigned long sramdata;
+    unsigned long sramdata = 0;
 
     w1_g_w1_hif_ops.hi_bottom_read(SDIO_FUNC1, sram_addr&SDIO_ADDR_MASK, &sramdata, 4, SDIO_OPMODE_INCREMENT);
     return sramdata;
