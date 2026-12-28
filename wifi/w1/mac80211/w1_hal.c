@@ -1127,7 +1127,7 @@ int w1_add_wow_pattern(struct w1_dev *w1, u8 vid, u8 id, u8 offset,
 int w1_set_suspend(struct w1_dev *w1, bool enable, u8 mode, u32 filters)
 {
 	struct SuspendCmd cmd = { 0 };
-	u32 ptr;
+	u32 ptr, rx_ptr = 0;
 	int ret;
 
 	cmd.Cmd = WoW_Enable_Cmd;
@@ -1154,6 +1154,9 @@ int w1_set_suspend(struct w1_dev *w1, bool enable, u8 mode, u32 filters)
 	if (w1_debug)
 		pr_info("aml_w1: %s mode=%u filters=0x%x\n",
 			enable ? "suspend" : "resume", mode, filters);
+	/* before leaving WoW, as the vendor driver */
+	if (!enable)
+		rx_ptr = w1_get_rw_ptr(w1, 0);
 	ret = w1_send_cmd(w1, &cmd, sizeof(cmd));
 	if (ret)
 		return ret;
@@ -1165,7 +1168,7 @@ int w1_set_suspend(struct w1_dev *w1, bool enable, u8 mode, u32 filters)
 		w1_set_host_sleep_req(w1, false);
 		w1->fw_ps_status = HAL_FW_IN_ACTIVE;
 		ptr = w1_get_rw_ptr(w1, 0);
-		w1->rx_host_offset = ((ptr >> 16) & 0xffff) * 4;
+		w1->rx_host_offset = ((rx_ptr >> 16) & 0xffff) * 4;
 		w1->tx_page_offset = ptr & 0xffff;
 	}
 	return 0;
