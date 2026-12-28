@@ -1127,6 +1127,9 @@ static int w1_op_suspend(struct ieee80211_hw *hw,
 	if (ret) {
 		enable_irq(w1->irq);
 		w1_update_arp_agent(w1, w1->vif, false);
+		w1_set_sta_beacon(w1, 0, w1->vif->bss_conf.beacon_int ?: 100,
+				  false);
+		w1_set_beacon_miss(w1, 0, W1_BEACON_MISS_MS);
 		pr_warn("aml_w1: wow suspend failed: %d\n", ret);
 		return w1_suspend_refused(w1, ret);
 	}
