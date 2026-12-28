@@ -974,6 +974,30 @@ int w1_set_beacon_interval(struct w1_dev *w1, u8 vid, u16 interval)
 	return w1_set_param_cmd(w1, BCNInterval_Cmd, vid, interval);
 }
 
+/* Station: beacon interval of the AP. The firmware times its radio wake-ups
+ * with it. BIT(16): interval to listen to while in WoW.
+ */
+int w1_set_sta_beacon(struct w1_dev *w1, u8 vid, u32 interval, bool wow)
+{
+	interval = clamp_t(u32, interval, 10, 999);
+	return w1_set_param_cmd(w1, BCNInterval_Cmd, vid,
+				interval | (wow ? BIT(16) : 0));
+}
+
+/* Without a beacon for period_ms the firmware reports it, or wakes the host
+ * in WoW. 0 stops the watch.
+ */
+int w1_set_beacon_miss(struct w1_dev *w1, u8 vid, u32 period_ms)
+{
+	struct BeaconMissCmd cmd = { 0 };
+
+	cmd.Cmd = Beacon_Miss_Cmd;
+	cmd.vid = vid;
+	cmd.enable = period_ms ? 1 : 0;
+	cmd.period = period_ms;
+	return w1_send_cmd(w1, &cmd, sizeof(cmd));
+}
+
 int w1_enable_beacon(struct w1_dev *w1, u8 vid, bool enable)
 {
 	if (w1_debug)
