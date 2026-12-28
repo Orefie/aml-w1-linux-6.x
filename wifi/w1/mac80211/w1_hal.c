@@ -223,6 +223,28 @@ static int w1_send_channel_switch(struct w1_dev *w1, u16 channel, u8 bw,
 	return w1_send_cmd(w1, &cs, sizeof(cs));
 }
 
+/* Tell the receiver which signal level to expect */
+int w1_set_rx_level(struct w1_dev *w1, u8 level)
+{
+	struct Channel_Switch cs = { 0 };
+
+	cs.Cmd = CHANNEL_SWITCH_CMD;
+	cs.rssi = level;
+	cs.flag = CHANNEL_RSSI_FLAG;
+	return w1_send_cmd(w1, &cs, sizeof(cs));
+}
+
+/* 2.4 GHz only: on 5 GHz it lowers the throughput and Bluetooth is far away */
+u8 w1_wanted_rx_level(struct w1_dev *w1)
+{
+	int level = READ_ONCE(w1->bcn_level);
+
+	if (!w1->associated || w1->ap_mode || w1->scan_in_progress || !level ||
+	    w1->band != NL80211_BAND_2GHZ)
+		return W1_RX_LEVEL_DEFAULT;
+	return clamp(256 + level / 8, W1_RX_LEVEL_DEFAULT, W1_RX_LEVEL_MAX);
+}
+
 int w1_set_channel(struct w1_dev *w1, const struct cfg80211_chan_def *chandef,
 		   u8 vid)
 {
