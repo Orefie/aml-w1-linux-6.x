@@ -215,6 +215,23 @@ int w1_install_key(struct w1_dev *w1, struct ieee80211_sta *sta,
 	return 0;
 }
 
+static bool w1_has_group_key(struct w1_dev *w1)
+{
+	unsigned long flags;
+	bool found = false;
+	int i;
+
+	spin_lock_irqsave(&w1->sta_lock, flags);
+	for (i = 0; i < W1_MAX_KEYS; i++) {
+		if (w1->key_table[i].used && !w1->key_table[i].pairwise) {
+			found = true;
+			break;
+		}
+	}
+	spin_unlock_irqrestore(&w1->sta_lock, flags);
+	return found;
+}
+
 void w1_remove_key(struct w1_dev *w1, struct ieee80211_key_conf *key)
 {
 	struct w1_key_entry *entry;
@@ -235,7 +252,11 @@ void w1_remove_key(struct w1_dev *w1, struct ieee80211_key_conf *key)
 		w1_clear_sta_key(w1, 0, sta_id);
 	} else {
 		w1_key_free(w1, entry);
-		w1_reset_mcast_key(w1, 0);
+		/* The firmware command clears every group key, not just this
+		 * one: skip it while another group key is still in use.
+		 */
+		if (!w1_has_group_key(w1))
+			w1_reset_mcast_key(w1, 0);
 	}
 }
 
