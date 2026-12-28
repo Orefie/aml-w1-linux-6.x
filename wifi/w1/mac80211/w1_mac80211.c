@@ -237,6 +237,9 @@ static int w1_op_start(struct ieee80211_hw *hw)
 	struct w1_dev *w1 = hw->priv;
 	int ret;
 
+	/* the interrupt is requested in w1_hw_start() */
+	w1_tx_resume_sync(w1);
+
 	ret = w1_hw_start(w1);
 	if (ret)
 		return ret;
@@ -952,7 +955,9 @@ static int w1_op_resume(struct ieee80211_hw *hw)
 		pr_warn("aml_w1: wow resume failed: %d\n", ret);
 	w1_update_arp_agent(w1, w1->vif, false);
 	w1->suspended = false;
+	disable_irq(w1->irq);
 	w1_tx_resume_sync(w1);
+	enable_irq(w1->irq);
 	return 0;
 }
 
