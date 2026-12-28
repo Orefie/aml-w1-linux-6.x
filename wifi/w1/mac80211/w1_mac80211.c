@@ -233,6 +233,7 @@ static const u32 w1_cipher_suites[] = {
 	WLAN_CIPHER_SUITE_BIP_GMAC_256,
 };
 
+#define W1_BEACON_MISS_MS	2500	/* as the vendor driver */
 #define W1_REOPEN_IRQ_MS	3000
 #define W1_CHIP_MUTE_MS		6000
 #define W1_RESTART_GAP_MS	15000
@@ -702,9 +703,15 @@ static void w1_op_bss_info_changed(struct ieee80211_hw *hw,
 		w1->associated = vif->cfg.assoc;
 		if (vif->cfg.assoc) {
 			w1->sta_id = 1;
-			if (!was_associated)
+			if (!was_associated) {
 				w1_connect_channel(w1);
+				w1_set_beacon_miss(w1, 0, W1_BEACON_MISS_MS);
+				w1_set_sta_beacon(w1, 0, info->beacon_int ?: 100,
+						  false);
+			}
 		} else {
+			if (was_associated)
+				w1_set_beacon_miss(w1, 0, 0);
 			w1_set_power_save(w1, false);
 			w1->sta_id = 0;
 		}
@@ -1093,6 +1100,10 @@ static int w1_op_suspend(struct ieee80211_hw *hw,
 	}
 
 	w1_update_arp_agent(w1, w1->vif, true);
+	w1_set_sta_beacon(w1, 0, (w1->vif->bss_conf.beacon_int ?: 100) *
+			  (w1->vif->bss_conf.dtim_period ?: 1), true);
+	/* a few missed beacons must not wake the host */
+	w1_set_beacon_miss(w1, 0, 0);
 	/* The IRQ thread reads the chip: silent until resume. It also queues
 	 * rx_level_work, so stop it first.
 	 */
@@ -1129,6 +1140,9 @@ static int w1_op_resume(struct ieee80211_hw *hw)
 		WRITE_ONCE(w1->cmd_timeout, true);
 	} else {
 		w1_update_arp_agent(w1, w1->vif, false);
+		w1_set_sta_beacon(w1, 0, w1->vif->bss_conf.beacon_int ?: 100,
+				  false);
+		w1_set_beacon_miss(w1, 0, 2 * W1_BEACON_MISS_MS);
 		w1_tx_resume_sync(w1);
 	}
 	enable_irq(w1->irq);
