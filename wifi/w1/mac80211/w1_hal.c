@@ -1026,8 +1026,9 @@ u32 w1_get_rw_ptr(struct w1_dev *w1, u8 vid)
 	buf[3] = vid;
 	if (w1_send_cmd_sync(w1, buf, sizeof(buf)))
 		return 0;
-	return buf[0] | ((u32)buf[1] << 8) | ((u32)buf[2] << 16) |
-	       ((u32)buf[3] << 24);
+	/* word 0 echoes the command, word 1 holds the pointers */
+	return buf[4] | ((u32)buf[5] << 8) | ((u32)buf[6] << 16) |
+	       ((u32)buf[7] << 24);
 }
 
 int w1_set_power_save(struct w1_dev *w1, bool enable)
