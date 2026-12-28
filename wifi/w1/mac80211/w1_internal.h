@@ -102,6 +102,7 @@ struct w1_dev {
 	u32 rx_pool_fallback;
 
 	struct mutex io_lock;
+	struct mutex tx_lock;		/* tx_work against w1_tx_drop_queue() */
 	spinlock_t tx_slot_lock;
 	spinlock_t tx_meta_lock;
 	spinlock_t sta_lock;
