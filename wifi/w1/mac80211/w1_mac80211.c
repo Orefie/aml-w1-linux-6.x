@@ -683,6 +683,11 @@ static int w1_op_sta_state(struct ieee80211_hw *hw,
 			w1_add_sta_entry(w1, sta->addr, aid);
 		} else {
 			w1->sta_id = 1;
+			/* The firmware keeps a client in slot 1 but looks for
+			 * its AID in the TIM of the beacons.
+			 */
+			if (vif->bss_conf.aid)
+				aid = vif->bss_conf.aid;
 		}
 		w1_register_sta(w1, 0, aid, sta->addr, false);
 	} else if (old_state >= IEEE80211_STA_ASSOC &&
