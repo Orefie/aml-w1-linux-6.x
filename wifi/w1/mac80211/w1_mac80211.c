@@ -1031,6 +1031,12 @@ static void w1_update_arp_agent(struct w1_dev *w1,
 	w1_set_arp_agent(w1, 0, true, ipv4, ipv6);
 }
 
+static int w1_suspend_refused(struct w1_dev *w1, int ret)
+{
+	queue_delayed_work(system_wq, &w1->watchdog, HZ);
+	return ret;
+}
+
 static int w1_op_suspend(struct ieee80211_hw *hw,
 			 struct cfg80211_wowlan *wow)
 {
@@ -1042,10 +1048,15 @@ static int w1_op_suspend(struct ieee80211_hw *hw,
 		pr_info("aml_w1: suspend wow=%s assoc=%d ap=%d\n",
 			wow ? "on" : "off", w1->associated, w1->ap_mode);
 
+	cancel_delayed_work_sync(&w1->watchdog);
+	if (w1->restart_pending || READ_ONCE(w1->cmd_timeout))
+		return w1_suspend_refused(w1, -EBUSY);
+
 	w1_set_power_save(w1, false);
 	if (!wow || !w1->associated || w1->ap_mode)
-		return 1;
+		return w1_suspend_refused(w1, 1);
 
+	cancel_delayed_work_sync(&w1->tx_work);
 	w1_tx_drop_queue(w1);
 
 	if (wow->any)
@@ -1071,19 +1082,24 @@ static int w1_op_suspend(struct ieee80211_hw *hw,
 					 wow->patterns[i].mask, len);
 		if (ret) {
 			pr_warn("aml_w1: wow pattern %d failed: %d\n", i, ret);
-			return ret;
+			return w1_suspend_refused(w1, ret);
 		}
 	}
 
 	w1_update_arp_agent(w1, w1->vif, true);
+	/* The IRQ thread reads the chip: silent until resume. It also queues
+	 * rx_level_work, so stop it first.
+	 */
+	disable_irq(w1->irq);
 	cancel_work_sync(&w1->rx_level_work);
 	ret = w1_set_suspend(w1, true, 1, filters);
 	if (ret) {
+		enable_irq(w1->irq);
 		w1_update_arp_agent(w1, w1->vif, false);
 		pr_warn("aml_w1: wow suspend failed: %d\n", ret);
-		return ret;
+		return w1_suspend_refused(w1, ret);
 	}
-	w1->suspended = true;
+	WRITE_ONCE(w1->suspended, true);
 	return 0;
 }
 
@@ -1097,14 +1113,20 @@ static int w1_op_resume(struct ieee80211_hw *hw)
 	if (!w1->suspended)
 		return 0;
 
-	ret = w1_set_suspend(w1, false, 0, 0);
-	if (ret)
-		pr_warn("aml_w1: wow resume failed: %d\n", ret);
-	w1_update_arp_agent(w1, w1->vif, false);
-	w1->suspended = false;
-	disable_irq(w1->irq);
-	w1_tx_resume_sync(w1);
+	WRITE_ONCE(w1->suspended, false);
+	if (!w1_wake_fw_req())
+		ret = -ETIMEDOUT;
+	else
+		ret = w1_set_suspend(w1, false, 0, 0);
+	if (ret) {
+		pr_warn("aml_w1: wow resume failed: %d, chip restart\n", ret);
+		WRITE_ONCE(w1->cmd_timeout, true);
+	} else {
+		w1_update_arp_agent(w1, w1->vif, false);
+		w1_tx_resume_sync(w1);
+	}
 	enable_irq(w1->irq);
+	queue_delayed_work(system_wq, &w1->watchdog, HZ);
 	return 0;
 }
 
