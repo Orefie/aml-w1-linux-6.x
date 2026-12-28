@@ -715,6 +715,8 @@ int w1_send_cmd(struct w1_dev *w1, void *cmd, size_t len)
 
 	if (READ_ONCE(w1->powering_off))
 		return -ENODEV;
+	if (READ_ONCE(w1->suspended))
+		return -EBUSY;
 	if (!w1_sdio_ops()->wifi_sdio_access())
 		return -EIO;
 	if (!fifo->FDN || len > fifo->FDL)
@@ -991,8 +993,10 @@ void w1_hw_remove(struct w1_dev *w1)
 
 	if (w1->ps_enabled)
 		w1_set_power_save(w1, false);
-	if (w1->suspended)
+	if (w1->suspended) {
+		w1->suspended = false;
 		w1_set_suspend(w1, false, 0, 0);
+	}
 
 	if (bus) {
 		bus->clear_wake_cb(w1_wake_fw_req);
@@ -1094,6 +1098,8 @@ unsigned char w1_wake_fw_req(void)
 
 	if (w1->fw_ps_status == HAL_FW_IN_ACTIVE)
 		return 1;
+	if (READ_ONCE(w1->suspended))
+		return 0;
 
 	while (loop++ < 1000) {
 		unsigned char fw_st;
