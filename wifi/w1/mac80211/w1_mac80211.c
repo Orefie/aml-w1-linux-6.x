@@ -871,13 +871,24 @@ static int w1_op_ampdu_action(struct ieee80211_hw *hw,
 	u16 buf_size = params->buf_size;
 	int ret = 0;
 
-	if (!READ_ONCE(w1->device_started))
-		return -ENODEV;
 	if (!sta || tid >= 8)
 		return -EINVAL;
 	sta_id = w1_sta_id_for_mac(w1, sta->addr);
-	if (!sta_id)
-		return -ENOENT;
+	if (!READ_ONCE(w1->device_started) || !sta_id) {
+		switch (params->action) {
+		case IEEE80211_AMPDU_TX_STOP_CONT:
+			ieee80211_stop_tx_ba_cb_irqsafe(vif, sta->addr, tid);
+			fallthrough;
+		case IEEE80211_AMPDU_TX_STOP_FLUSH:
+		case IEEE80211_AMPDU_TX_STOP_FLUSH_CONT:
+			w1_ba_clear(w1, sta->addr, tid);
+			return 0;
+		case IEEE80211_AMPDU_RX_STOP:
+			return 0;
+		default:
+			return sta_id ? -ENODEV : -ENOENT;
+		}
+	}
 
 	switch (params->action) {
 	case IEEE80211_AMPDU_TX_START:
