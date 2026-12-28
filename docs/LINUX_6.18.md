@@ -31,6 +31,7 @@ The Bluetooth modules of this repository (`core/`, `transport/`, `platform/`) ar
 
 - In one suspend of several hours the AP dropped the station for inactivity after 40 minutes, despite the keep-alive frames.
 - The receive path was sometimes dead after resume. Not seen since the keep-alive commit, but the cause is not known.
+- The chip sometimes stops answering when it is disconnected from a 5 GHz AP while sending at full speed: the next authentications time out. When left alone, the watchdog restarted the chip and the box reconnected by itself. Seen in 2 of 4 runs of a stress test (forced restarts and repeated disconnects under load), with and without the two last fixes. Cause not known.
 - `aml_sdio` cannot be unloaded.
 
 ## Credits
