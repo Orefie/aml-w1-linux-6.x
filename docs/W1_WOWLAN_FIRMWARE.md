@@ -36,7 +36,7 @@ iw phy phy0 wowlan enable magic-packet
 ## What the host needs
 
 - The `linux-6.18` branch of this driver: keys in the chip, real AID, beacon interval, keep-alive.
-- A 32 kHz chip clock that keeps running in deep sleep. On this box Linux derived it from a PLL that seems to stop during suspend, and the chip froze. We drive that PWM (GPIOX_16) from the 24 MHz crystal. That change is not part of this driver.
+- A 32 kHz chip clock that keeps running in deep sleep. On this box Linux derived it from a PLL that seems to stop during suspend, and the chip froze. The optional module in [contrib/s4-wifi-clk32k](../contrib/s4-wifi-clk32k/README.md) drives that PWM (GPIOX_16) from the 24 MHz crystal.
 - Bluetooth cannot use GPIOX_18 to wake the host while the Wi-Fi firmware holds it.
 - Do not read the chip memory just before or during suspend: it can freeze the chip.
 
