@@ -706,10 +706,13 @@ static void w1_op_bss_info_changed(struct ieee80211_hw *hw,
 				w1_set_beacon_miss(w1, 0, W1_BEACON_MISS_MS);
 				w1_set_sta_beacon(w1, 0, info->beacon_int ?: 100,
 						  false);
+				w1_set_keep_alive(w1, 0, info->bssid, true);
 			}
 		} else {
-			if (was_associated)
+			if (was_associated) {
 				w1_set_beacon_miss(w1, 0, 0);
+				w1_set_keep_alive(w1, 0, NULL, false);
+			}
 			w1_set_power_save(w1, false);
 			w1->sta_id = 0;
 		}

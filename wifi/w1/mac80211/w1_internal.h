@@ -226,6 +226,7 @@ int w1_set_beacon_buf(struct w1_dev *w1, u8 vid, const u8 *beacon, size_t len);
 int w1_set_beacon_interval(struct w1_dev *w1, u8 vid, u16 interval);
 int w1_set_sta_beacon(struct w1_dev *w1, u8 vid, u32 interval, bool wow);
 int w1_set_beacon_miss(struct w1_dev *w1, u8 vid, u32 period_ms);
+int w1_set_keep_alive(struct w1_dev *w1, u8 vid, const u8 *bssid, bool enable);
 int w1_enable_beacon(struct w1_dev *w1, u8 vid, bool enable);
 int w1_set_cam_mode(struct w1_dev *w1, u8 vid, u8 mode);
 int w1_set_arp_agent(struct w1_dev *w1, u8 vid, bool enable, u32 ipv4,

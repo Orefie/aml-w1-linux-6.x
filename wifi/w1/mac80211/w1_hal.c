@@ -998,6 +998,29 @@ int w1_set_beacon_miss(struct w1_dev *w1, u8 vid, u32 period_ms)
 	return w1_send_cmd(w1, &cmd, sizeof(cmd));
 }
 
+/* Station: the chip sends a null frame to the AP at this period, as the
+ * vendor driver asks for at association. 20 MHz, 6 Mb/s: any AP hears it.
+ */
+#define W1_KEEP_ALIVE_MS 28000
+int w1_set_keep_alive(struct w1_dev *w1, u8 vid, const u8 *bssid, bool enable)
+{
+	struct KeepAliveCmd cmd = { 0 };
+
+	cmd.Cmd = Keep_Alive_Cmd;
+	cmd.enable = enable;
+	cmd.period = W1_KEEP_ALIVE_MS;
+	if (enable) {
+		cmd.null_data_param.vid = vid;
+		cmd.null_data_param.staid = 1;
+		cmd.null_data_param.bw = CHAN_BW_20M;
+		cmd.null_data_param.rate = WIFI_11G_6M;
+		cmd.null_data_param.tv_l_length =
+			sizeof(struct ieee80211_hdr_3addr) + FCS_LEN;
+		memcpy(cmd.null_data_param.dest_addr, bssid, ETH_ALEN);
+	}
+	return w1_send_cmd(w1, &cmd, sizeof(cmd));
+}
+
 int w1_enable_beacon(struct w1_dev *w1, u8 vid, bool enable)
 {
 	if (w1_debug)
@@ -1293,14 +1316,33 @@ void w1_set_mac_control_default(struct w1_dev *w1)
 	w1->hif->hif_ops.hi_write_word(MAC_CONTROL, v | BIT(20));
 }
 
-int w1_set_coexist_en(struct w1_dev *w1, u8 enable)
+/* Fix the choice of the Wi-Fi / Bluetooth arbiter to 0 instead of letting the
+ * firmware change it (sub-command 1).
+ */
+static int w1_set_coexist_arbiter(struct w1_dev *w1)
 {
 	struct Coexist_Cmd cmd = { 0 };
 
 	cmd.Cmd = COEXIST_CMD;
+	cmd.coexist_id_bitmap = COEXIST_PARAM_CMD_CONFIG;
+	cmd.reserve1[0] = 1;
+	cmd.reserve1[1] = 1;
+	cmd.reserve1[2] = 0;
+	return w1_send_cmd(w1, &cmd, sizeof(cmd));
+}
+
+int w1_set_coexist_en(struct w1_dev *w1, u8 enable)
+{
+	struct Coexist_Cmd cmd = { 0 };
+	int ret;
+
+	cmd.Cmd = COEXIST_CMD;
 	cmd.coexist_id_bitmap = COEXIST_EN_CMD;
 	cmd.coexist_enable = enable;
-	return w1_send_cmd(w1, &cmd, sizeof(cmd));
+	ret = w1_send_cmd(w1, &cmd, sizeof(cmd));
+	if (!ret)
+		ret = w1_set_coexist_arbiter(w1);
+	return ret;
 }
 
 void w1_rf_init(struct w1_dev *w1)
