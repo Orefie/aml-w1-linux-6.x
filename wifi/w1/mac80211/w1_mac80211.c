@@ -819,13 +819,36 @@ static void w1_op_sw_scan_complete(struct ieee80211_hw *hw,
 		w1_set_channel(w1, &hw->conf.chandef, 0);
 }
 
+#define W1_FLUSH_TIMEOUT_MS	200
+
+static bool w1_tx_idle(struct w1_dev *w1)
+{
+	bool idle;
+
+	/* tx_work counts a frame in flight before it leaves tx_queue */
+	if (!skb_queue_empty_lockless(&w1->tx_queue))
+		return false;
+	spin_lock_bh(&w1->tx_slot_lock);
+	idle = !w1->tx_inflight;
+	spin_unlock_bh(&w1->tx_slot_lock);
+	return idle;
+}
+
 static void w1_op_flush(struct ieee80211_hw *hw, struct ieee80211_vif *vif,
 			u32 queues, bool drop)
 {
 	struct w1_dev *w1 = hw->priv;
+	ktime_t end;
 
-	if (drop)
+	if (drop) {
 		w1_tx_drop_queue(w1);
+		return;
+	}
+
+	end = ktime_add_ms(ktime_get(), W1_FLUSH_TIMEOUT_MS);
+	while (!w1_tx_idle(w1) && READ_ONCE(w1->device_started) &&
+	       ktime_before(ktime_get(), end))
+		usleep_range(500, 1000);
 }
 
 static void w1_update_arp_agent(struct w1_dev *w1,
