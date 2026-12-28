@@ -937,30 +937,9 @@ void w1_tx_drop_queue(struct w1_dev *w1)
 
 	mutex_lock(&w1->tx_lock);
 	while ((skb = skb_dequeue(&w1->tx_queue)) != NULL)
-		dev_kfree_skb_any(skb);
+		ieee80211_free_txskb(w1->hw, skb);
 	w1_tx_meta_clear(w1);
 	mutex_unlock(&w1->tx_lock);
-}
-
-/* The chip is stopped for good, nothing will be reported any more */
-static void w1_tx_free_all_slots(struct w1_dev *w1)
-{
-	struct sk_buff *skb;
-	int i;
-
-	spin_lock_bh(&w1->tx_slot_lock);
-	memset(w1->tx_aggs, 0, sizeof(w1->tx_aggs));
-	for (i = 0; i < W1_TX_SLOTS; i++) {
-		if (w1->tx_slots[i].used) {
-			skb = w1->tx_slots[i].skb;
-			w1_tx_free_slot(w1, i);
-			if (skb)
-				dev_kfree_skb_any(skb);
-		}
-	}
-	w1->tx_inflight = 0;
-	w1->tx_wait_since = 0;
-	spin_unlock_bh(&w1->tx_slot_lock);
 }
 
 /* Give every pending frame back to mac80211 (IRQ and tx_work stopped) */
@@ -1027,8 +1006,7 @@ int w1_tx_init(struct w1_dev *w1)
 void w1_tx_deinit(struct w1_dev *w1)
 {
 	cancel_delayed_work_sync(&w1->tx_work);
-	w1_tx_drop_queue(w1);
-	w1_tx_free_all_slots(w1);
+	w1_tx_return_all(w1);
 	kfree(w1->tx_status_buf);
 	w1->tx_status_buf = NULL;
 	kfree(w1->tx_buf);
