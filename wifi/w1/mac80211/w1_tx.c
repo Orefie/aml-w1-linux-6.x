@@ -429,6 +429,31 @@ static int w1_tx_calc_aggr_len(struct w1_tx_frame_info *infos, int n)
 	return al;
 }
 
+/* Longest aggregate, in bytes, that stays within the 4095 us TX time of the
+ * chip at the slowest rate of the retry chain, as the vendor driver does.
+ */
+static int w1_tx_max_aggr_len(struct w1_dev *w1, struct sk_buff *skb)
+{
+	struct ieee80211_tx_info *info = IEEE80211_SKB_CB(skb);
+	int limit = U16_MAX;
+	int i;
+
+	for (i = 0; i < 4; i++) {
+		struct ieee80211_tx_rate *rate = &info->control.rates[i];
+		u8 hw_rate, bw;
+
+		if (rate->idx < 0 || (i && !rate->count))
+			break;
+		if (!(rate->flags & (IEEE80211_TX_RC_MCS |
+				     IEEE80211_TX_RC_VHT_MCS)))
+			continue;
+		hw_rate = w1_tx_rate_to_hw(w1, info, rate, &bw);
+		limit = min_t(int, limit,
+			      max_send_packet_len(hw_rate, bw, 0, 1));
+	}
+	return limit;
+}
+
 static u8 *w1_tx_get_buf(struct w1_dev *w1, size_t size)
 {
 	u8 *buf;
@@ -810,6 +835,7 @@ static void w1_tx_send_queue(struct w1_dev *w1)
 			 */
 			int agg_page_limit = max_t(int, 1,
 				w1->hif->hw_config.txpagenum / 2);
+			int aggr_len_limit = w1_tx_max_aggr_len(w1, first);
 
 			skb_queue_walk(&w1->tx_queue, it) {
 				struct w1_tx_frame_info tmp;
@@ -826,8 +852,11 @@ static void w1_tx_send_queue(struct w1_dev *w1)
 					break;
 				if (total_pages + tmp.page_num > agg_page_limit)
 					break;
-				frames[n] = it;
 				infos[n] = tmp;
+				if (w1_tx_calc_aggr_len(infos, n + 1) >
+				    aggr_len_limit)
+					break;
+				frames[n] = it;
 				total_pages += tmp.page_num;
 				n++;
 			}
