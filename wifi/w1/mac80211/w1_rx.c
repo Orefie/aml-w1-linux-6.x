@@ -123,7 +123,7 @@ static void w1_rx_fill_status(struct w1_dev *w1, struct sk_buff *skb,
 	}
 }
 
-/* Follow the level of our AP's beacons */
+/* Note that the AP is heard, and follow the level of its beacons */
 static void w1_rx_track_beacon(struct w1_dev *w1, struct sk_buff *skb,
 			       const HW_RxDescripter_bit *rxd)
 {
@@ -131,8 +131,17 @@ static void w1_rx_track_beacon(struct w1_dev *w1, struct sk_buff *skb,
 	int rssi = (s8)rxd->RxRSSI_ant0;
 	int level;
 
-	if (skb->len < sizeof(struct ieee80211_hdr_3addr) || !rssi ||
-	    !w1->associated || w1->ap_mode ||
+	if (skb->len < sizeof(struct ieee80211_hdr_3addr) || !rssi || w1->ap_mode)
+		return;
+
+	/* also while connecting: tells a mute transmitter from an absent AP */
+	if (!is_zero_ether_addr(w1->bssid) &&
+	    ether_addr_equal(hdr->addr2, w1->bssid)) {
+		WRITE_ONCE(w1->ap_heard_level, rssi);
+		WRITE_ONCE(w1->ap_heard, jiffies | 1);
+	}
+
+	if (!w1->associated ||
 	    !ieee80211_is_beacon(hdr->frame_control) ||
 	    !ether_addr_equal(hdr->addr3, w1->bssid))
 		return;

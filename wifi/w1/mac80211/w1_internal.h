@@ -136,6 +136,11 @@ struct w1_dev {
 	unsigned long tx_wait_since;
 	unsigned long tx_pending_since;	/* first frame sent since the last completion, 0 = none */
 	unsigned long last_restart;
+	unsigned int tx_fail_run;	/* unicast frames failed since the last acked one */
+	unsigned long tx_fail_since;	/* first of them, 0 = none */
+	unsigned long ap_heard;		/* last frame received from the AP, 0 = none */
+	int ap_heard_level;		/* its level, dBm */
+	bool tx_fail_restarted;		/* already tried since the last acked frame */
 	bool irq_reopened;
 	bool cmd_timeout;
 	bool restart_pending;
