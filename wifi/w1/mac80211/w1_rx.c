@@ -149,7 +149,8 @@ static void w1_rx_track_beacon(struct w1_dev *w1, struct sk_buff *skb,
 	level = READ_ONCE(w1->bcn_level);
 	WRITE_ONCE(w1->bcn_level, level ? level + rssi - level / 8 : rssi * 8);
 	if (abs(w1_wanted_rx_level(w1) - READ_ONCE(w1->rx_level)) >=
-	    W1_RX_LEVEL_STEP)
+	    W1_RX_LEVEL_STEP ||
+	    w1_wanted_tx_power(w1) != READ_ONCE(w1->tx_power))
 		schedule_work(&w1->rx_level_work);
 }
 

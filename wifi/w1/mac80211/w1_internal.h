@@ -96,6 +96,8 @@ struct w1_key_entry {
 #define W1_RX_LEVEL_DEFAULT	174	/* -82 dBm, most sensitive */
 #define W1_RX_LEVEL_MAX		212	/* -44 dBm */
 #define W1_RX_LEVEL_STEP	5
+#define W1_AP_NEAR_LEVEL	-55	/* dBm, less TX power on 2.4 GHz */
+#define W1_AP_FAR_LEVEL		-62	/* dBm, full power again */
 
 struct page_pool;
 
@@ -108,6 +110,7 @@ struct w1_dev {
 	u32 rx_pool_fallback;
 
 	struct mutex io_lock;
+	struct mutex chan_lock;		/* channel and its TX power */
 	struct mutex tx_lock;		/* tx_work against w1_tx_drop_queue() */
 	spinlock_t tx_slot_lock;
 	spinlock_t tx_meta_lock;
@@ -179,7 +182,10 @@ struct w1_dev {
 	bool associated;
 	int bcn_level;		/* AP beacon level, 1/8 dBm, 0 = unknown */
 	u8 rx_level;		/* level the receiver is set for, 256 + dBm */
-	struct work_struct rx_level_work;
+	struct work_struct rx_level_work;	/* also tx_power */
+	u8 wf2g_pwr_tbl[2][16];	/* 2.4 GHz TX power at 100 % */
+	u8 tx_power;		/* power in use on 2.4 GHz, percent */
+	bool ap_near;
 	u8 sta_id;
 	u8 mac_addr[ETH_ALEN];
 	u8 tx_seq[8];
@@ -211,6 +217,8 @@ int w1_set_channel(struct w1_dev *w1, const struct cfg80211_chan_def *chandef,
 		   u8 vid);
 int w1_set_rx_level(struct w1_dev *w1, u8 level);
 u8 w1_wanted_rx_level(struct w1_dev *w1);
+int w1_set_tx_power(struct w1_dev *w1, u8 percent);
+u8 w1_wanted_tx_power(struct w1_dev *w1);
 int w1_set_mac_addr(struct w1_dev *w1, const u8 *addr);
 int w1_set_bssid(struct w1_dev *w1, const u8 *bssid);
 int w1_register_sta(struct w1_dev *w1, u8 vid, u16 sta_id,

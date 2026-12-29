@@ -398,10 +398,14 @@ static void w1_rx_level_work(struct work_struct *work)
 {
 	struct w1_dev *w1 = container_of(work, struct w1_dev, rx_level_work);
 	u8 level = w1_wanted_rx_level(w1);
+	u8 power = w1_wanted_tx_power(w1);
 
-	if (READ_ONCE(w1->device_started) && !w1->suspended &&
-	    !w1_set_rx_level(w1, level))
+	if (!READ_ONCE(w1->device_started) || w1->suspended)
+		return;
+	if (!w1_set_rx_level(w1, level))
 		WRITE_ONCE(w1->rx_level, level);
+	if (power != w1->tx_power)
+		w1_set_tx_power(w1, power);
 }
 
 static void w1_op_stop(struct ieee80211_hw *hw)
