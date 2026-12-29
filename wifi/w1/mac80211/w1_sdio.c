@@ -323,6 +323,24 @@ static void w1_pmu_power_on(struct w1_dev *w1, bool restart)
 	pr_debug("aml_w1: PMU powered on (0x%x)\n", wifi_pmu_status);
 }
 
+/* The Wi-Fi firmware clears this bit when it starts.  It is set again later in a
+ * cold start, but not when only the Wi-Fi part is started again: the wake-up
+ * pulse on gpioA18 then does not get out of the chip.
+ */
+static bool w1_wake_pin_get(struct w1_dev *w1)
+{
+	return w1->hif->hif_ops.hi_read_word(RG_AON_A8) & BIT(0);
+}
+
+static void w1_wake_pin_restore(struct w1_dev *w1, bool set)
+{
+	struct hw_interface *hif = w1->hif;
+
+	if (set)
+		hif->hif_ops.hi_write_word(RG_AON_A8,
+			hif->hif_ops.hi_read_word(RG_AON_A8) | BIT(0));
+}
+
 static void w1_sdio_calibration(struct w1_dev *w1)
 {
 	struct hw_interface *hif = w1->hif;
@@ -882,6 +900,7 @@ static int w1_sdio_pm_resume(struct device *dev)
 int w1_hw_probe(struct w1_dev *w1, struct device *dev)
 {
 	struct hw_interface *hif;
+	bool wake_pin;
 	int ret;
 	int i;
 
@@ -928,6 +947,7 @@ int w1_hw_probe(struct w1_dev *w1, struct device *dev)
 
 	w1_sdio_calibration(w1);
 	w1_pmu_power_on(w1, false);
+	wake_pin = w1_wake_pin_get(w1);
 
 	ret = w1_download_firmware(w1);
 	if (ret)
@@ -958,6 +978,7 @@ int w1_hw_probe(struct w1_dev *w1, struct device *dev)
 	 * host init and before the first data frame. */
 	w1_rf_init(w1);
 	w1_set_coexist_en(w1, 1);
+	w1_wake_pin_restore(w1, wake_pin);
 
 	/* Wake callback used by aml_sdio.ko for every shared SDIO access. */
 	bus->set_wake_cb(w1_wake_fw_req);
@@ -1031,6 +1052,7 @@ void w1_reopen_irq(struct w1_dev *w1)
 int w1_restart_chip(struct w1_dev *w1)
 {
 	const struct w1_sdio_bus_ops *bus = w1_sdio_ops();
+	bool wake_pin = false;
 	int try, ret = -EIO;
 
 	for (try = 1; try <= 3; try++) {
@@ -1043,6 +1065,7 @@ int w1_restart_chip(struct w1_dev *w1)
 		w1_sdio_calibration(w1);
 		w1_pmu_power_off(w1);
 		w1_pmu_power_on(w1, true);
+		wake_pin |= w1_wake_pin_get(w1);
 		ret = w1_download_firmware(w1);
 		if (!ret)
 			ret = w1_wait_device_id(w1);
@@ -1054,6 +1077,7 @@ int w1_restart_chip(struct w1_dev *w1)
 			WRITE_ONCE(w1->cmd_timeout, false);
 			w1_rf_init(w1);
 			w1_set_coexist_en(w1, 1);
+			w1_wake_pin_restore(w1, wake_pin);
 			if (READ_ONCE(w1->cmd_timeout))
 				ret = -ETIMEDOUT;
 		}
