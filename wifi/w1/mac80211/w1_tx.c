@@ -163,6 +163,70 @@ static u8 w1_tx_rate_to_hw(struct w1_dev *w1, struct ieee80211_tx_info *info,
 	return min_t(int, rate->idx, 11);
 }
 
+/* MCS of a rate, -1 for a legacy one, which is slower than any of them */
+static int w1_tx_rate_mcs(const struct ieee80211_tx_rate *rate)
+{
+	if (rate->flags & IEEE80211_TX_RC_VHT_MCS)
+		return ieee80211_rate_get_vht_mcs(rate);
+	if (rate->flags & IEEE80211_TX_RC_MCS)
+		return rate->idx & 0x7;
+	return -1;
+}
+
+/* Make sure that one of the rates the chip really gets to, within its
+ * attempts, is two MCS below the first one: otherwise a first rate that does
+ * not get through loses the frame, one MCS below being hardly safer.  The vendor
+ * rate control also forces a slower last rate.
+ */
+static void w1_tx_slower_fallback(struct ieee80211_tx_rate *rates, int attempts)
+{
+	int first = w1_tx_rate_mcs(&rates[0]);
+	int safe = max(first - 2, 0);
+	int before = 0, used = 0, last = 0;
+	int i, slower;
+
+	if (rates[0].idx < 0 || first <= 0 || attempts < 2)
+		return;
+
+	for (i = 0; i < 4; i++) {
+		if (i && (rates[i].idx < 0 || !rates[i].count))
+			break;
+		if (used >= attempts)
+			break;
+		if (w1_tx_rate_mcs(&rates[i]) <= safe)
+			return;
+		last = i;
+		before = used;
+		used += max_t(int, rates[i].count, 1);
+	}
+
+	/* a slower rate that the chip would never reach */
+	for (slower = last + 1; slower < 4; slower++) {
+		if (rates[slower].idx < 0 || !rates[slower].count) {
+			slower = 4;
+			break;
+		}
+		if (w1_tx_rate_mcs(&rates[slower]) <= safe)
+			break;
+	}
+
+	if (!last) {
+		before = min_t(int, max_t(int, rates[0].count, 1),
+			       attempts - 1);
+		rates[0].count = before;
+		last = 1;
+	}
+	if (slower < 4) {
+		rates[last] = rates[slower];
+	} else {
+		rates[last] = rates[0];
+		rates[last].idx -= first - safe;
+	}
+	rates[last].count = attempts - before;
+	if (last < 3)
+		rates[last + 1].idx = -1;
+}
+
 static void w1_tx_fill_rates(struct w1_dev *w1, struct ieee80211_tx_info *info,
 			     struct hi_agg_tx_desc *agg, u8 hw_rate)
 {
@@ -210,6 +274,10 @@ static int w1_tx_parse_frame(struct w1_dev *w1, struct sk_buff *skb,
 	is_mgmt = ieee80211_is_mgmt(fc);
 	is_data = ieee80211_is_data(fc);
 	is_qos = is_data && ieee80211_is_data_qos(fc);
+
+	if (is_data)
+		w1_tx_slower_fallback(info->control.rates,
+				      w1->hw->conf.long_frame_max_tx_count + 1);
 
 	memset(fi, 0, sizeof(*fi));
 	fi->frame_len = frame_len;
@@ -636,16 +704,43 @@ static int w1_tx_send_frames(struct w1_dev *w1, struct sk_buff **frames,
 	return ret;
 }
 
+/* Share the attempts between the rates of the retry chain, in the order the
+ * chip used them, so that rate control credits the rate that got through.
+ */
+static void w1_tx_report_rates(struct ieee80211_tx_info *info,
+			       const u8 *tries, int attempts)
+{
+	struct ieee80211_tx_rate *rates = info->status.rates;
+	int i;
+
+	for (i = 0; i < 4; i++) {
+		bool last = i == 3 || rates[i + 1].idx < 0 || !tries[i + 1];
+		int n = last ? attempts : min_t(int, attempts, tries[i]);
+
+		rates[i].count = n;
+		attempts -= n;
+		if (!attempts) {
+			if (i < 3)
+				rates[i + 1].idx = -1;
+			break;
+		}
+	}
+}
+
 static void w1_tx_report_skb(struct w1_dev *w1, struct sk_buff *skb,
 			     bool success, bool acked, u8 retry, s8 ack_rssi,
 			     bool set_ampdu_status, u8 ampdu_len,
 			     u8 ampdu_ack_len)
 {
 	struct ieee80211_tx_info *info = IEEE80211_SKB_CB(skb);
+	u8 tries[4];
+	int i;
 
+	for (i = 0; i < 4; i++)
+		tries[i] = info->control.rates[i].count;
+	tries[0] = max_t(u8, tries[0], 1);
 	ieee80211_tx_info_clear_status(info);
-	info->status.rates[0].count = max_t(u8, retry, 1);
-	info->status.rates[1].idx = -1;
+	w1_tx_report_rates(info, tries, max_t(u8, retry, 1));
 	info->flags &= ~(IEEE80211_TX_STAT_ACK |
 			 IEEE80211_TX_STAT_AMPDU |
 			 IEEE80211_TX_STAT_NOACK_TRANSMITTED);
@@ -1123,8 +1218,11 @@ void w1_tx_complete_process(struct w1_dev *w1)
 			slot->success =
 				status->txstatus == TX_DESCRIPTOR_STATUS_SUCCESS;
 			slot->acked = slot->success && slot->cookie;
-			slot->retry = ((status->txretrynum & 0xf) +
-				       (status->txsretrynum & 0xf)) + 1;
+			/* the chip counts the failed attempts */
+			slot->retry = (status->txretrynum & 0xf) +
+				      (status->txsretrynum & 0xf);
+			if (slot->success)
+				slot->retry++;
 			slot->ack_rssi = status->ack_rssi;
 			if (w1->tx_inflight)
 				w1->tx_inflight--;
