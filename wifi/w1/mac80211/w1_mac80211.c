@@ -424,6 +424,23 @@ static void w1_op_stop(struct ieee80211_hw *hw, bool suspend)
 	w1_hw_stop(w1);
 }
 
+static void w1_setup_interface(struct w1_dev *w1, struct ieee80211_vif *vif,
+			       bool ap)
+{
+	w1->vif = vif;
+	w1_remove_all_keys(w1);
+	w1_set_mac_addr(w1, vif->addr);
+	w1->ap_mode = ap;
+	if (ap) {
+		w1_clear_sta_table(w1);
+		w1_set_bssid(w1, vif->addr);
+		w1_set_cam_mode(w1, 0, MODE_AP);
+	} else {
+		w1_set_cam_mode(w1, 0, MODE_STA);
+	}
+	w1_interface_enable(w1, 0, true);
+}
+
 static int w1_op_add_interface(struct ieee80211_hw *hw,
 			       struct ieee80211_vif *vif)
 {
@@ -439,18 +456,7 @@ static int w1_op_add_interface(struct ieee80211_hw *hw,
 	    vif->type != NL80211_IFTYPE_P2P_GO)
 		return -EOPNOTSUPP;
 
-	w1->vif = vif;
-	w1_remove_all_keys(w1);
-	w1_set_mac_addr(w1, vif->addr);
-	w1->ap_mode = w1_is_ap_vif(vif);
-	if (w1->ap_mode) {
-		w1_clear_sta_table(w1);
-		w1_set_bssid(w1, vif->addr);
-		w1_set_cam_mode(w1, 0, MODE_AP);
-	} else {
-		w1_set_cam_mode(w1, 0, MODE_STA);
-	}
-	w1_interface_enable(w1, 0, true);
+	w1_setup_interface(w1, vif, w1_is_ap_vif(vif));
 	return 0;
 }
 
@@ -489,6 +495,11 @@ static int w1_op_change_interface(struct ieee80211_hw *hw,
 	    new_type != NL80211_IFTYPE_P2P_CLIENT &&
 	    new_type != NL80211_IFTYPE_P2P_GO)
 		return -EOPNOTSUPP;
+
+	/* The interface stays up: mac80211 does not remove it and add it again */
+	w1_op_remove_interface(hw, vif);
+	w1_setup_interface(hw->priv, vif, new_type == NL80211_IFTYPE_AP ||
+					  new_type == NL80211_IFTYPE_P2P_GO);
 	return 0;
 }
 
