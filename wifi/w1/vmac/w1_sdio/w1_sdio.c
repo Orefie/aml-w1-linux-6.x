@@ -426,7 +426,8 @@ static int aml_w1_sdio_check_alive(void)
     }
 
     alive = true;
-    if (fw_st != 6)
+    /* asleep is normal until the start sequence wakes the chip */
+    if (fw_st != 6 && !w1_wifi_in_insmod)
         pr_err_ratelimited("aml_w1_sdio: BUG! fw_st %x\n", fw_st);
     return 0;
 }
@@ -588,7 +589,7 @@ static int aml_w1_sdio_check_fw_status_locked(void)
                         fw_st);
         return -1;
     }
-    if (fw_st != 6)
+    if (fw_st != 6 && !w1_wifi_in_insmod)
         pr_err_ratelimited("aml_w1_sdio_bottom_write: BUG! fw_st %x\n", fw_st);
     return 0;
 }
