@@ -235,14 +235,22 @@ int w1_set_rx_level(struct w1_dev *w1, u8 level)
 }
 
 /* 2.4 GHz only: on 5 GHz it lowers the throughput and Bluetooth is far away */
-u8 w1_wanted_rx_level(struct w1_dev *w1)
+static u8 w1_ap_rx_level(struct w1_dev *w1)
 {
 	int level = READ_ONCE(w1->bcn_level);
 
-	if (!w1->associated || w1->ap_mode || w1->scan_in_progress || !level ||
+	if (!w1->associated || w1->ap_mode || !level ||
 	    w1->band != NL80211_BAND_2GHZ)
 		return W1_RX_LEVEL_DEFAULT;
 	return clamp(256 + level / 8, W1_RX_LEVEL_DEFAULT, W1_RX_LEVEL_MAX);
+}
+
+/* During a scan, w1_set_channel() sets the level at each channel switch */
+u8 w1_wanted_rx_level(struct w1_dev *w1)
+{
+	if (w1->scan_in_progress)
+		return READ_ONCE(w1->rx_level);
+	return w1_ap_rx_level(w1);
 }
 
 int w1_set_channel(struct w1_dev *w1, const struct cfg80211_chan_def *chandef,
@@ -250,7 +258,8 @@ int w1_set_channel(struct w1_dev *w1, const struct cfg80211_chan_def *chandef,
 {
 	struct ieee80211_channel *chan;
 	u16 primary, center;
-	u8 bw, offset, flag = 0;
+	u8 bw, offset, level, flag = 0;
+	int ret;
 
 	if (!chandef || !chandef->chan)
 		return -EINVAL;
@@ -281,7 +290,16 @@ int w1_set_channel(struct w1_dev *w1, const struct cfg80211_chan_def *chandef,
 	w1->pri_offset = offset;
 	w1->band = chan->band;
 
-	return w1_send_channel_switch(w1, center, bw, offset, flag, vid);
+	ret = w1_send_channel_switch(w1, center, bw, offset, flag, vid);
+
+	/* Scan: most sensitive on the other channels, AP level on our own */
+	if (!ret && w1->scan_in_progress) {
+		level = flag & CHANNEL_RESTORE_FLAG ? w1_ap_rx_level(w1) :
+						      W1_RX_LEVEL_DEFAULT;
+		if (level != w1->rx_level && !w1_set_rx_level(w1, level))
+			WRITE_ONCE(w1->rx_level, level);
+	}
+	return ret;
 }
 
 void w1_dpd_memory_download(struct w1_dev *w1)
