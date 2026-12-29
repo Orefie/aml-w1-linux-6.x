@@ -9,7 +9,8 @@ This branch is the W1 Wi-Fi driver of `master` ported to Linux 6.18, plus fixes,
   - Suspend: all of 13 short suspends, over three close builds, ended by a magic packet, 9 of them right after a forced chip restart, 2 after a switch from AP to client mode. An earlier build of the same day: 30 out of 30.
   - Throughput on 5 GHz, 80 MHz: 182 to 195 Mbit/s sent, 186 to 196 received.
   - Access point: used with a phone on 2.4 GHz, WPA2.
-  - Bluetooth audio on 5 GHz: no packet lost in 3 runs of 15 s, Wi-Fi idle, sending and receiving at full speed; then 2 packets in 8 minutes of normal use. On 2.4 GHz, see the known problems.
+  - Bluetooth audio on 5 GHz: no packet lost in 3 runs of 15 s, Wi-Fi idle, sending and receiving at full speed; then 2 packets in 8 minutes of normal use. On 2.4 GHz, AP near: no packet lost while receiving at full speed, during a scan, after a chip restart or after a reconnection.
+- The last two fixes (scan, TX power) were tested on 5 GHz with 4 short suspends, all ended by a magic packet, and on 2.4 GHz awake only.
 - Not tested yet with this version: WPA3, suspends of several hours, `restart a chip whose frames all fail` on a real failure (simulated only).
 - Figures: those of the older fixes, up to `b96343f`, come from an earlier 6.18 tree of ours with debug code, where the receive level (`follow the AP signal level on 2.4 GHz`) was polled instead of updated from beacons. The later ones come from this driver, some with extra test parameters.
 - Hardware used: Tanix TX3 (S905W2, W155S1), WPA2 and WPA3, 2.4 and 5 GHz.
@@ -46,6 +47,8 @@ What was wrong, what the commit does, and how we know. "Code reading" means that
 | TX error event ignored, the transmitter stays locked | answer at once | 260 to 299 events per run, no silence | [`06a67f3`](https://github.com/Orefie/aml-w1-linux-6.x/commit/06a67f3) |  |
 | Channel changed with frames still queued | wait for them in `flush` | 973 and 1313 failed frames, then 111 and 133 | [`99ef85f`](https://github.com/Orefie/aml-w1-linux-6.x/commit/99ef85f) | #4 |
 | 2.4 GHz reception swamped by Bluetooth | follow the AP signal level | 0.1 to 5.6 MB/s | [`897ef0a`](https://github.com/Orefie/aml-w1-linux-6.x/commit/897ef0a) | #4 |
+| Reception collapses during a scan, 2.4 GHz with Bluetooth audio | full sensitivity on the other channels only | 0 to 21 Mbit/s, then 29 to 38 | [`c05b7e7`](https://github.com/Orefie/aml-w1-linux-6.x/commit/c05b7e7) |  |
+| Bluetooth audio broken up on 2.4 GHz: our block acks cover the phone | half the TX power when the AP is near | 90 to 121 packets lost in 5 s, then 0 | [`226f889`](https://github.com/Orefie/aml-w1-linux-6.x/commit/226f889) |  |
 | Frames dropped after 0.3 s | 1 s, as the vendor driver | no measured gain, no loss | [`1b40431`](https://github.com/Orefie/aml-w1-linux-6.x/commit/1b40431) |  |
 
 ### Security and connection
@@ -100,7 +103,7 @@ The Bluetooth modules of this repository (`core/`, `transport/`, `platform/`) ar
 - In one suspend of several hours the AP dropped the station for inactivity after 40 minutes, despite the keep-alive frames.
 - The receive path was sometimes dead after resume. Not seen since the keep-alive commit, but the cause is not known.
 - The chip used to stop answering under heavy sending. Three causes were found and fixed: a calibration run twice during a scan, aggregates that last too long, and a TX error event that was ignored. One more case was seen since, in 97 loads of the driver: no TX completion 7 s after a load, while connecting. The watchdog restarted the chip in 1 s. Cause not known.
-- Bluetooth audio on 2.4 GHz while receiving at full speed: bad in 3 runs of 15 s out of 12, with up to 627 lost packets, then not a single bad run in 15 new connections after a reboot. It depends on the connection. The receive level and the Bluetooth channel map do not seem to be the cause.
+- Bluetooth audio on 2.4 GHz while receiving at full speed: fixed when the AP is near (-55 dBm or more), tested with a phone 4 m away behind a thin wall. With a weaker AP the chip keeps its full power, so the audio may still break up; not tested. The module parameter `tx_power_near` sets the power in percent (default 50, 100 to turn this off). Reception may be slightly slower: 40 to 42 Mbit/s instead of 45 to 46.
 - `aml_sdio` cannot be unloaded.
 
 ## Credits
