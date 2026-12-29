@@ -1004,6 +1004,11 @@ void w1_hw_remove(struct w1_dev *w1)
 		w1_set_suspend(w1, false, 0, 0);
 	}
 
+	/* The next load must not find the old firmware running: it does not
+	 * always start the new one, and the SDIO bus is then lost.
+	 */
+	w1_pmu_power_off(w1);
+
 	if (bus) {
 		bus->clear_wake_cb(w1_wake_fw_req);
 		bus->set_suspend_resume_cb(NULL, NULL);
