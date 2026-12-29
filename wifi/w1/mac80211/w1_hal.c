@@ -1236,6 +1236,12 @@ void w1_tx_error_recover(struct w1_dev *w1)
 	w1_set_param_cmd(w1, MAC_SCAN_CMD, 0, 0);
 }
 
+/* Time after which the chip drops a frame that it could not send, in TU */
+void w1_set_tx_lifetime(struct w1_dev *w1, u32 tu)
+{
+	w1_set_param_cmd(w1, MaxTxLifetime_Cmd, 0, tu);
+}
+
 void w1_set_retry_limits(struct w1_dev *w1, u32 lretry, u32 sretry)
 {
 	if (w1_debug)
