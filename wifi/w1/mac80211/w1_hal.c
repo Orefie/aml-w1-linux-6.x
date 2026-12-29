@@ -1226,6 +1226,16 @@ void w1_set_slot_time(struct w1_dev *w1, u32 slot_us)
 	w1_write_word(w1, RG_MAC_COUNT2, val);
 }
 
+/* After a TX error the firmware holds the transmitter until the host starts and
+ * ends a scan: that resets the MAC and PHY. The vendor driver does the same.
+ */
+void w1_tx_error_recover(struct w1_dev *w1)
+{
+	w1_set_param_cmd(w1, MAC_SCAN_CMD, 0, 1);
+	msleep(5);
+	w1_set_param_cmd(w1, MAC_SCAN_CMD, 0, 0);
+}
+
 void w1_set_retry_limits(struct w1_dev *w1, u32 lretry, u32 sretry)
 {
 	if (w1_debug)
