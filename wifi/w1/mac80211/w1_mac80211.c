@@ -737,6 +737,7 @@ static void w1_op_bss_info_changed(struct ieee80211_hw *hw,
 			w1->sta_id = 1;
 			if (!was_associated) {
 				w1_connect_channel(w1);
+				w1_set_tx_lifetime(w1, 999);
 				w1_set_beacon_miss(w1, 0, W1_BEACON_MISS_MS);
 				w1_set_sta_beacon(w1, 0, info->beacon_int ?: 100,
 						  false);
