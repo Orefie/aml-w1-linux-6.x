@@ -253,6 +253,59 @@ u8 w1_wanted_rx_level(struct w1_dev *w1)
 	return w1_ap_rx_level(w1);
 }
 
+static uint tx_power_near = 50;
+module_param(tx_power_near, uint, 0644);
+MODULE_PARM_DESC(tx_power_near, "TX power on 2.4 GHz when the AP is near, percent (100: always full)");
+
+/* While receiving, the chip keeps sending block acks.  At full power they
+ * cover a Bluetooth device a few metres away, in its own receiver.
+ */
+u8 w1_wanted_tx_power(struct w1_dev *w1)
+{
+	int level = READ_ONCE(w1->bcn_level) / 8;
+
+	if (w1->scan_in_progress || w1->roc_active)
+		return w1->tx_power;
+	if (!w1->associated || w1->ap_mode || !level ||
+	    w1->band != NL80211_BAND_2GHZ)
+		w1->ap_near = false;
+	else if (level >= W1_AP_NEAR_LEVEL)
+		w1->ap_near = true;
+	else if (level <= W1_AP_FAR_LEVEL)
+		w1->ap_near = false;
+	return w1->ap_near ? clamp(READ_ONCE(tx_power_near), 10U, 100U) : 100;
+}
+
+/* Give the chip a new 2.4 GHz power table; it is applied at once on 2.4 GHz,
+ * else by the next channel switch.
+ */
+int w1_set_tx_power(struct w1_dev *w1, u8 percent)
+{
+	struct WF2G_Txpwr_Param wf2g = { 0 };
+	struct Channel_Switch cs = { 0 };
+	int ret, i;
+
+	wf2g.Cmd = WF2G_TXPWR_PARAM_CMD;
+	for (i = 0; i < 16; i++) {
+		wf2g.wf2g_pwr_tbl[0][i] = w1->wf2g_pwr_tbl[0][i] * percent / 100;
+		wf2g.wf2g_pwr_tbl[1][i] = w1->wf2g_pwr_tbl[1][i] * percent / 100;
+	}
+
+	mutex_lock(&w1->chan_lock);
+	ret = w1_send_cmd(w1, &wf2g, sizeof(wf2g));
+	if (!ret && w1->band == NL80211_BAND_2GHZ && w1->center_channel) {
+		cs.Cmd = CHANNEL_SWITCH_CMD;
+		cs.flag = CHANNEL_RSSI_PWR_FLAG;
+		cs.bw = w1->channel_bw;
+		cs.channel = w1->center_channel;
+		ret = w1_send_cmd(w1, &cs, sizeof(cs));
+	}
+	if (!ret)
+		WRITE_ONCE(w1->tx_power, percent);
+	mutex_unlock(&w1->chan_lock);
+	return ret;
+}
+
 int w1_set_channel(struct w1_dev *w1, const struct cfg80211_chan_def *chandef,
 		   u8 vid)
 {
@@ -284,6 +337,7 @@ int w1_set_channel(struct w1_dev *w1, const struct cfg80211_chan_def *chandef,
 		w1_dpd_memory_download(w1);
 	}
 
+	mutex_lock(&w1->chan_lock);
 	w1->channel = primary;
 	w1->channel_bw = bw;
 	w1->center_channel = center;
@@ -299,6 +353,7 @@ int w1_set_channel(struct w1_dev *w1, const struct cfg80211_chan_def *chandef,
 		if (level != w1->rx_level && !w1_set_rx_level(w1, level))
 			WRITE_ONCE(w1->rx_level, level);
 	}
+	mutex_unlock(&w1->chan_lock);
 	return ret;
 }
 
@@ -1505,6 +1560,8 @@ void w1_rf_init(struct w1_dev *w1)
 	wf5g.Cmd = WF5G_TXPWR_PARAM_CMD;
 
 	w1_send_cmd(w1, &cali, sizeof(cali));
+	memcpy(w1->wf2g_pwr_tbl, wf2g.wf2g_pwr_tbl, sizeof(w1->wf2g_pwr_tbl));
+	WRITE_ONCE(w1->tx_power, 100);
 	w1_send_cmd(w1, &wf2g, sizeof(wf2g));
 	w1_send_cmd(w1, &wf5g, sizeof(wf5g));
 

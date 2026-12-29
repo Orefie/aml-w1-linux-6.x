@@ -938,6 +938,7 @@ int w1_hw_probe(struct w1_dev *w1, struct device *dev)
 	w1->hif = hif;
 
 	mutex_init(&w1->io_lock);
+	mutex_init(&w1->chan_lock);
 	spin_lock_init(&w1->tx_slot_lock);
 
 	bus->set_in_insmod(true);
