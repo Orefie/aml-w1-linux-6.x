@@ -179,6 +179,10 @@ struct w1_dev {
 	u8 mac_addr[ETH_ALEN];
 	u8 tx_seq[8];
 	void *tx_status_buf;
+	/* channel of the last radio calibration, cal_channel 0 = none */
+	u8 cal_channel;
+	u8 cal_center;
+	u8 cal_bw;
 };
 
 extern struct w1_dev *w1_global;

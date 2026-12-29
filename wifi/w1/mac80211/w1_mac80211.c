@@ -336,6 +336,7 @@ static int w1_op_start(struct ieee80211_hw *hw)
 		w1->restart_pending = false;
 	}
 	w1->irq_reopened = false;
+	w1->cal_channel = 0;
 	WRITE_ONCE(w1->cmd_timeout, false);
 	WRITE_ONCE(w1->tx_pending_since, 0);
 	/* the interrupt is requested in w1_hw_start() */
