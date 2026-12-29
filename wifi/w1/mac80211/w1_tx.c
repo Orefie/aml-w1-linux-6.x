@@ -227,6 +227,31 @@ static void w1_tx_slower_fallback(struct ieee80211_tx_rate *rates, int attempts)
 		rates[last + 1].idx = -1;
 }
 
+/* A single A-MSDU cannot be split: when it would last more than the 4095 us
+ * TX time of the chip, use the next faster MCS that fits.  The descriptor holds
+ * one bandwidth, the one of the first rate, for the whole chain.
+ */
+static void w1_tx_raise_rates(struct w1_dev *w1, struct ieee80211_tx_info *info,
+			      int len)
+{
+	struct ieee80211_tx_rate *rates = info->control.rates;
+	u8 agg_bw, bw, hw_rate;
+	int i;
+
+	w1_tx_rate_to_hw(w1, info, &rates[0], &agg_bw);
+	for (i = 0; i < 4; i++) {
+		if (rates[i].idx < 0 || (i && !rates[i].count))
+			break;
+		while (w1_tx_rate_mcs(&rates[i]) >= 0 &&
+		       w1_tx_rate_mcs(&rates[i]) < 7) {
+			hw_rate = w1_tx_rate_to_hw(w1, info, &rates[i], &bw);
+			if (max_send_packet_len(hw_rate, agg_bw, 0, 1) >= len)
+				break;
+			rates[i].idx++;
+		}
+	}
+}
+
 static void w1_tx_fill_rates(struct w1_dev *w1, struct ieee80211_tx_info *info,
 			     struct hi_agg_tx_desc *agg, u8 hw_rate)
 {
@@ -306,6 +331,10 @@ static int w1_tx_parse_frame(struct w1_dev *w1, struct sk_buff *skb,
 		fi->key_id = hw_key->keyidx >= 0 ? (u8)hw_key->keyidx : 0;
 		fi->crypto_len = w1_cipher_crypto_ext_len(hw_key->cipher);
 	}
+
+	if (is_data)
+		w1_tx_raise_rates(w1, info, W1_AGGR_DELIM_SZ + frame_len +
+				  fi->crypto_len + FCS_LEN);
 
 	if (!w1->ap_mode)
 		fi->sta_id = 1;
