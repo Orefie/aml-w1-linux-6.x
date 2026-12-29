@@ -96,8 +96,8 @@ struct w1_key_entry {
 #define W1_RX_LEVEL_DEFAULT	174	/* -82 dBm, most sensitive */
 #define W1_RX_LEVEL_MAX		212	/* -44 dBm */
 #define W1_RX_LEVEL_STEP	5
-#define W1_AP_NEAR_LEVEL	-55	/* dBm, less TX power on 2.4 GHz */
-#define W1_AP_FAR_LEVEL		-62	/* dBm, full power again */
+#define W1_AP_NEAR_LEVEL	-65	/* dBm, less TX power on 2.4 GHz */
+#define W1_AP_FAR_LEVEL		-72	/* dBm, full power again */
 
 struct page_pool;
 
