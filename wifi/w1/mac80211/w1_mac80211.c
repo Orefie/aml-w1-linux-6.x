@@ -1260,8 +1260,9 @@ static int __init w1_init(void)
 	ieee80211_hw_set(hw, TX_AMSDU);
 	ieee80211_hw_set(hw, SUPPORTS_AMSDU_IN_AMPDU);
 	ieee80211_hw_set(hw, MFP_CAPABLE);
-	hw->max_rates = 4;
-	hw->max_rate_tries = 3;
+	/* the chip makes 5 attempts: a longer chain would never be used */
+	hw->max_rates = 3;
+	hw->max_rate_tries = 2;
 
 	if (mac_addr) {
 		u8 addr[ETH_ALEN];
