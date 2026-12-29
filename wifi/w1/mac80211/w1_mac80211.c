@@ -237,6 +237,11 @@ static const u32 w1_cipher_suites[] = {
 #define W1_REOPEN_IRQ_MS	3000
 #define W1_CHIP_MUTE_MS		6000
 #define W1_RESTART_GAP_MS	15000
+#define W1_TX_FAIL_FRAMES	200	/* as the vendor driver */
+#define W1_TX_FAIL_MS		4000
+#define W1_TX_FAIL_CONNECT	9	/* same, while connecting */
+#define W1_TX_FAIL_HEARD_MS	3000
+#define W1_TX_FAIL_LEVEL	-75	/* dBm */
 
 static bool restart_now;
 module_param(restart_now, bool, 0644);
@@ -244,6 +249,26 @@ MODULE_PARM_DESC(restart_now, "Test: restart the chip now");
 static unsigned int restarts;
 module_param(restarts, uint, 0444);
 MODULE_PARM_DESC(restarts, "Chip restarts since the driver was loaded");
+
+/* The chip gives the frames back, but none of them gets through.  An AP that is
+ * off or too far away looks the same, so also require that it is still heard, at
+ * a good level.  When the connection drops for that reason, the few frames of the
+ * next attempts are enough.  Try once, until a frame is acked again.
+ */
+static bool w1_tx_all_fail(struct w1_dev *w1)
+{
+	unsigned long since = READ_ONCE(w1->tx_fail_since);
+	unsigned long heard = READ_ONCE(w1->ap_heard);
+	unsigned int frames = w1->associated ? W1_TX_FAIL_FRAMES :
+					       W1_TX_FAIL_CONNECT;
+
+	return since && READ_ONCE(w1->tx_fail_run) >= frames &&
+	       time_after(jiffies, since + msecs_to_jiffies(W1_TX_FAIL_MS)) &&
+	       !READ_ONCE(w1->tx_fail_restarted) && !w1->ap_mode &&
+	       !w1->scan_in_progress && !w1->roc_active &&
+	       heard && READ_ONCE(w1->ap_heard_level) >= W1_TX_FAIL_LEVEL &&
+	       time_before(jiffies, heard + msecs_to_jiffies(W1_TX_FAIL_HEARD_MS));
+}
 
 static void w1_watchdog_work(struct work_struct *work)
 {
@@ -274,6 +299,8 @@ static void w1_watchdog_work(struct work_struct *work)
 	} else if (since && time_after(jiffies, since +
 				       msecs_to_jiffies(W1_CHIP_MUTE_MS))) {
 		reason = "no TX completion";
+	} else if (w1_tx_all_fail(w1)) {
+		reason = "no frame acked";
 	} else if (since && !w1->irq_reopened &&
 		   time_after(jiffies, since +
 			      msecs_to_jiffies(W1_REOPEN_IRQ_MS))) {
@@ -291,6 +318,8 @@ static void w1_watchdog_work(struct work_struct *work)
 		reason, w1->tx_inflight, skb_queue_len(&w1->tx_queue));
 	restarts++;
 	restart_now = false;
+	if (w1_tx_all_fail(w1))
+		WRITE_ONCE(w1->tx_fail_restarted, true);
 	w1->restart_pending = true;
 	w1_hw_stop(w1);
 	cancel_delayed_work_sync(&w1->tx_work);
@@ -339,6 +368,8 @@ static int w1_op_start(struct ieee80211_hw *hw)
 	w1->cal_channel = 0;
 	WRITE_ONCE(w1->cmd_timeout, false);
 	WRITE_ONCE(w1->tx_pending_since, 0);
+	WRITE_ONCE(w1->tx_fail_run, 0);
+	WRITE_ONCE(w1->tx_fail_since, 0);
 	/* the interrupt is requested in w1_hw_start() */
 	w1_tx_resume_sync(w1);
 

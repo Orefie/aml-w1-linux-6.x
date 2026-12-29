@@ -1224,6 +1224,15 @@ void w1_tx_complete_process(struct w1_dev *w1)
 			if (slot->success)
 				slot->retry++;
 			slot->ack_rssi = status->ack_rssi;
+			if (slot->acked) {
+				w1->tx_fail_run = 0;
+				w1->tx_fail_since = 0;
+				w1->tx_fail_restarted = false;
+			} else if (slot->cookie) {
+				w1->tx_fail_run++;
+				if (!w1->tx_fail_since)
+					w1->tx_fail_since = jiffies | 1;
+			}
 			if (w1->tx_inflight)
 				w1->tx_inflight--;
 
