@@ -431,8 +431,10 @@ static int w1_tx_calc_aggr_len(struct w1_tx_frame_info *infos, int n)
 
 /* Longest aggregate, in bytes, that stays within the 4095 us TX time of the
  * chip at the slowest rate of the retry chain, as the vendor driver does.
+ * The descriptor holds one bandwidth, used for the whole chain.
  */
-static int w1_tx_max_aggr_len(struct w1_dev *w1, struct sk_buff *skb)
+static int w1_tx_max_aggr_len(struct w1_dev *w1, struct sk_buff *skb,
+			      u8 agg_bw)
 {
 	struct ieee80211_tx_info *info = IEEE80211_SKB_CB(skb);
 	int limit = U16_MAX;
@@ -449,7 +451,7 @@ static int w1_tx_max_aggr_len(struct w1_dev *w1, struct sk_buff *skb)
 			continue;
 		hw_rate = w1_tx_rate_to_hw(w1, info, rate, &bw);
 		limit = min_t(int, limit,
-			      max_send_packet_len(hw_rate, bw, 0, 1));
+			      max_send_packet_len(hw_rate, agg_bw, 0, 1));
 	}
 	return limit;
 }
@@ -834,7 +836,8 @@ static void w1_tx_send_queue(struct w1_dev *w1)
 			 */
 			int agg_page_limit = max_t(int, 1,
 				w1->hif->hw_config.txpagenum / 2);
-			int aggr_len_limit = w1_tx_max_aggr_len(w1, first);
+			int aggr_len_limit = w1_tx_max_aggr_len(w1, first,
+								infos[0].bw);
 
 			skb_queue_walk(&w1->tx_queue, it) {
 				struct w1_tx_frame_info tmp;
