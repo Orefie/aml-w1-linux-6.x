@@ -993,7 +993,6 @@ static void w1_op_sw_scan_start(struct ieee80211_hw *hw,
 	struct w1_dev *w1 = hw->priv;
 
 	w1->scan_in_progress = true;
-	schedule_work(&w1->rx_level_work);
 }
 
 static void w1_op_sw_scan_complete(struct ieee80211_hw *hw,
