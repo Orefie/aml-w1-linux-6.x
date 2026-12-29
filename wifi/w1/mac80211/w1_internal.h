@@ -265,6 +265,7 @@ void w1_set_ac_param(struct w1_dev *w1, u8 vid, u8 ac, u8 aifsn,
 void w1_rf_restore_channel(struct w1_dev *w1, u16 channel, u8 bw);
 void w1_dpd_memory_download(struct w1_dev *w1);
 void w1_dpd_calibration(struct w1_dev *w1);
+void w1_tx_error_recover(struct w1_dev *w1);
 int w1_connect_channel(struct w1_dev *w1);
 void w1_rf_init(struct w1_dev *w1);
 int w1_set_coexist_en(struct w1_dev *w1, u8 enable);

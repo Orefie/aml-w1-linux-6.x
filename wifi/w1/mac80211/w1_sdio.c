@@ -95,6 +95,12 @@ static void w1_fw_event_process(struct w1_dev *w1)
 			/* Beacons are delivered through the normal RX path. */
 		} else if (normal->basic_info.event == DPD_CALIBRATION_EVENT) {
 			w1_dpd_calibration(w1);
+		} else if (normal->basic_info.event == TX_ERROR_EVENT) {
+			struct tx_error_event *err = (void *)normal;
+
+			pr_warn_ratelimited("aml_w1: tx error 0x%x, frame 0x%x\n",
+					    err->error_type, err->frame_type);
+			w1_tx_error_recover(w1);
 		}
 
 		event->event_data[0].data[28] = counter;
