@@ -262,7 +262,15 @@ int w1_set_channel(struct w1_dev *w1, const struct cfg80211_chan_def *chandef,
 		ieee80211_frequency_to_channel(chandef->center_freq1) : primary;
 	offset = w1_pri_channel_offset(primary, center);
 
-	if (w1->associated && w1->channel == primary) {
+	/* Calibrate once, when connecting.  During a scan the chip only has to
+	 * load that calibration again: two calibrations in a row saturate the
+	 * TX correction and the chip stops sending under load.
+	 */
+	if (w1->associated && w1->cal_channel == primary &&
+	    w1->cal_center == center && w1->cal_bw == bw) {
+		flag = CHANNEL_RESTORE_FLAG;
+	} else if (w1->associated && w1->channel == primary &&
+		   !w1->scan_in_progress) {
 		flag = CHANNEL_CONNECT_FLAG | CHANNEL_RESTORE_FLAG;
 		w1_dpd_memory_download(w1);
 	}
@@ -337,6 +345,9 @@ int w1_connect_channel(struct w1_dev *w1)
 	if (w1_debug)
 		pr_info("aml_w1: connect channel %u/%u bw %u\n",
 			w1->channel, center, w1->channel_bw);
+	w1->cal_channel = w1->channel;
+	w1->cal_center = center;
+	w1->cal_bw = w1->channel_bw;
 	w1_dpd_memory_download(w1);
 
 	return w1_send_channel_switch(w1, center, w1->channel_bw,
