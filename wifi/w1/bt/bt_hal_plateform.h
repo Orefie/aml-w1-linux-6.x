@@ -35,7 +35,7 @@ extern void amlwifi_set_sdio_host_clk(int clk);
 extern void w1_set_wifi_bt_sdio_driver_bit(bool is_register, int shift);
 extern int  w1_aml_w1_sdio_init(void);
 
-#define PRINT(...)      do { printk("btHAL->"); printk(__VA_ARGS__); } while (0)
+#define PRINT(...)      do { pr_debug("btHAL->"); pr_debug(__VA_ARGS__); } while (0)
 
 #if 1
 #define CHIP_BT_PMU_REG_BASE               (0xf03000)

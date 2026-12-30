@@ -7,6 +7,7 @@
 #include <linux/string.h>
 #include <linux/platform_device.h>
 #include <linux/version.h>
+#include <linux/suspend.h>
 
 /* MODULE_IMPORT_NS(W1-AML); */
 
@@ -48,7 +49,7 @@ static int config_bt_pmu_reg(bool is_power_on)
     /* set wifi keep alive, BIT(5)*/
     if (w1_g_w1_hif_ops.hi_bottom_read8 == NULL)
     {
-        PRINT("config_bt_pmu_reg(): can't get w1_g_w1_hif_ops interface!!!!!!!!!!\n");
+        pr_err("config_bt_pmu_reg(): can't get w1_g_w1_hif_ops interface!!!!!!!!!!\n");
         return (-1);
     }
     host_req_status = w1_g_w1_hif_ops.hi_bottom_read8(SDIO_FUNC1, RG_BT_SDIO_PMU_HOST_REQ);
@@ -64,7 +65,7 @@ static int config_bt_pmu_reg(bool is_power_on)
         while (w1_host_wake_w1_req() == 0)
         {
             msleep(10);
-            PRINT("BT insmod, wake wifi failed\n");
+            pr_err("BT insmod, wake wifi failed\n");
         }
         w1_aml_wifi_sdio_power_unlock();
         PRINT("BT unlock\n");
@@ -385,12 +386,44 @@ static int btaml_fops_open(struct inode *inode, struct file *file)
     }
 
     PRINT("%s reg_config_complete is 1\n", __func__);
-    printk("\n");
-    printk("\n");
-    printk("\n");
+    pr_debug("\n");
+    pr_debug("\n");
+    pr_debug("\n");
 
     return 0;
 }
+
+/* amlbt_sdio_suspend() sets RG_AON_A15 bit 31 to tell the BT firmware that
+ * the host sleeps. The vendor clears it in its early-suspend "late resume" hook,
+ * which mainline does not have, so the firmware was never told of the wake-up.
+ * Do the same once every device is resumed. The bus access takes its own lock.
+ */
+static bool clear_host_asleep = true;
+module_param(clear_host_asleep, bool, 0644);
+MODULE_PARM_DESC(clear_host_asleep, "clear the host-asleep bit after resume");
+
+static int sdio_bt_pm_event(struct notifier_block *nb, unsigned long event, void *data)
+{
+    unsigned int reg_value;
+
+    if (event != PM_POST_SUSPEND)
+        return NOTIFY_DONE;
+
+    reg_value = w1_g_w1_hif_ops.bt_hi_read_word(RG_AON_A15);
+    if (clear_host_asleep && (reg_value & BIT(31)) && reg_value != 0xffffffff)
+    {
+        w1_g_w1_hif_ops.bt_hi_write_word(RG_AON_A15, reg_value & ~BIT(31));
+        pr_info("sdio_bt: resume, A15 %#x -> %#x\n", reg_value,
+                w1_g_w1_hif_ops.bt_hi_read_word(RG_AON_A15));
+    }
+    else
+    {
+        pr_info("sdio_bt: resume, A15 %#x, unchanged\n", reg_value);
+    }
+    return NOTIFY_DONE;
+}
+
+static struct notifier_block sdio_bt_pm_nb = { .notifier_call = sdio_bt_pm_event };
 
 static int amlbt_sdio_probe(struct platform_device *dev)
 {
@@ -398,12 +431,14 @@ static int amlbt_sdio_probe(struct platform_device *dev)
 
     unsigned int reg_value = w1_g_w1_hif_ops.bt_hi_read_word(RG_AON_A15);
 
-    printk("%s RG_AON_A15:%#x\n", __func__, reg_value);
+    pr_debug("%s RG_AON_A15:%#x\n", __func__, reg_value);
 
     reg_value &= ~(1<<31);
     reg_value &= ~(1<<30);
     w1_g_w1_hif_ops.bt_hi_write_word(RG_AON_A15, reg_value);
-    printk("RG_AON_A15:%#x", w1_g_w1_hif_ops.bt_hi_read_word(RG_AON_A15));
+    pr_debug("RG_AON_A15:%#x", w1_g_w1_hif_ops.bt_hi_read_word(RG_AON_A15));
+    if (!ret)
+        register_pm_notifier(&sdio_bt_pm_nb);
     return ret;
 }
 
@@ -413,8 +448,9 @@ static void amlbt_sdio_remove(struct platform_device *dev)
 static int amlbt_sdio_remove(struct platform_device *dev)
 #endif
 {
-    printk("%s \n", __func__);
+    pr_debug("%s \n", __func__);
 
+    unregister_pm_notifier(&sdio_bt_pm_nb);
     bt_aml_rmmod();
 
 #if LINUX_VERSION_CODE > KERNEL_VERSION(6, 11, 0)
@@ -427,10 +463,10 @@ static int amlbt_sdio_remove(struct platform_device *dev)
 static int amlbt_sdio_suspend(struct platform_device *dev, pm_message_t state)
 {
     unsigned int reg_value = w1_g_w1_hif_ops.bt_hi_read_word(RG_AON_A15);
-    printk("%s RG_AON_A15:%#x\n", __func__, reg_value);
+    pr_debug("%s RG_AON_A15:%#x\n", __func__, reg_value);
     reg_value |= (1<<31);
     w1_g_w1_hif_ops.bt_hi_write_word(RG_AON_A15, reg_value);
-    printk("RG_AON_A15:%#x", w1_g_w1_hif_ops.bt_hi_read_word(RG_AON_A15));
+    pr_debug("RG_AON_A15:%#x", w1_g_w1_hif_ops.bt_hi_read_word(RG_AON_A15));
     return 0;
 }
 
@@ -440,10 +476,10 @@ static int amlbt_sdio_resume(struct platform_device *dev)
     if ((get_resume_method() != 3) && (get_resume_method() != 7))
     {
         unsigned int reg_value = w1_g_w1_hif_ops.bt_hi_read_word(RG_AON_A15);
-        printk("%s RG_AON_A15:%#x\n", __func__, reg_value);
+        pr_debug("%s RG_AON_A15:%#x\n", __func__, reg_value);
         reg_value &= ~(1<<31);
         w1_g_w1_hif_ops.bt_hi_write_word(RG_AON_A15, reg_value);
-        printk("RG_AON_A15:%#x", w1_g_w1_hif_ops.bt_hi_read_word(RG_AON_A15));
+        pr_debug("RG_AON_A15:%#x", w1_g_w1_hif_ops.bt_hi_read_word(RG_AON_A15));
     }
 #endif
     return 0;
@@ -451,7 +487,7 @@ static int amlbt_sdio_resume(struct platform_device *dev)
 
 static void amlbt_sdio_shutdown(struct platform_device *dev)
 {
-    printk("%s \n", __func__);
+    pr_info("%s \n", __func__);
 }
 
 const struct file_operations BTAML_fops =
@@ -626,9 +662,9 @@ static void bt_aml_rmmod(void)
 {
     //if (amlbt_poweron == AML_SDIO_EN)
     {
-        printk("\n");
-        printk("\n");
-        printk("\n");
+        pr_debug("\n");
+        pr_debug("\n");
+        pr_debug("\n");
         PRINT("++++++sdio bt driver rmmod start.++++++\n");
         while (w1_wifi_in_insmod)
         {
@@ -639,9 +675,9 @@ static void bt_aml_rmmod(void)
         w1_set_wifi_bt_sdio_driver_bit(UNREGISTER_BT_SDIO, BT_BIT);
         BTAML_exit();
         PRINT("------sdio bt driver rmmod end.------\n");
-        printk("\n");
-        printk("\n");
-        printk("\n");
+        pr_debug("\n");
+        pr_debug("\n");
+        pr_debug("\n");
     }
 }
 
