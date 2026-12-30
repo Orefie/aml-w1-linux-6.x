@@ -57,5 +57,5 @@ iw phy phy0 wowlan enable magic-packet
 
 ## Known limits
 
-- In one suspend of several hours the AP dropped the station after 40 minutes. A direct magic packet then failed, a broadcast one worked. A later night of 8 h 33 went well: one short wake-up for the group key, then a direct magic packet woke the box in 1.4 s.
+- Once, on 2026-12-28, the AP dropped the station after 40 minutes of suspend. A direct magic packet then failed, a broadcast one worked. Not seen since: a night of 8 h 33 had one short wake-up for the group key, then a direct magic packet woke the box in 1.4 s.
 - Wake-up on 2.4 GHz has not been tested.

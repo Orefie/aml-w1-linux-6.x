@@ -126,16 +126,21 @@ License of `sdio_bt`: the module declares itself GPL, but its files, by Amlogic,
 
 The Bluetooth modules of this repository (`core/`, `transport/`, `platform/`) are unchanged. They were written for Linux 5.15, and we have neither built nor tested them on 6.18.
 
-## Known problems
+## Known limits
 
-- In one suspend of several hours the AP dropped the station for inactivity after 40 minutes, despite the keep-alive frames. Not seen in the night suspend above.
-- The AP also dropped the station 4 times, 18 to 24 s after the box came back from a 20 s suspend ended by its own timer. Not seen after a wake-up by magic packet. Cause not known.
-- The receive path was sometimes dead after resume. Not seen since the keep-alive commit, but the cause is not known.
-- The chip used to stop answering under heavy sending. Three causes were found and fixed: a calibration run twice during a scan, aggregates that last too long, and a TX error event that was ignored. One more case was seen since, in 97 loads of the driver: no TX completion 7 s after a load, while connecting. The watchdog restarted the chip in 1 s. Cause not known.
 - Bluetooth audio on 2.4 GHz while receiving at full speed: no loss any more in our tests, on channels 1 and 6, with a phone 4 m away and the AP at -46 and -58 dBm. The power goes down when the AP is received at -65 dBm or more, and back up at -72. With a weaker AP the chip keeps its full power, so the audio may still break up; not tested between -60 and -72 dBm. The module parameter `tx_power_near` scales the 2.4 GHz power table, in percent (default 50, 100 to turn this off); this may not be the exact radiated power. It costs some speed: 40 to 42 Mbit/s received instead of 45 to 46 on channel 1, 36 to 39 sent instead of 39 to 44 on channel 6.
-- `aml_sdio` cannot be unloaded.
 - 5 GHz channels 100 to 144 are not declared by the driver, so an AP on these channels is not seen.
 - `iw set txpower` has no effect: the driver does not implement it.
+- `aml_sdio` cannot be unloaded.
+
+## Problems no longer seen
+
+These happened during development and have not come back since the morning of 2026-12-30. For the last three, we do not know which change made the difference.
+
+- **Chip that stops answering under heavy sending**: three causes found and fixed, a calibration run twice during a scan, aggregates that last too long, and a TX error event that was ignored.
+- **No TX completion just after loading the driver**: once in 97 loads, on 2026-12-29. The watchdog restarted the chip in 1 s.
+- **Receive path dead after resume**: not seen since the keep-alive commit of 2026-12-28.
+- **Station dropped by the AP for inactivity**: once after 40 minutes of suspend (2026-12-28), and 4 times about 20 s after a short suspend ended by a timer (night of 2026-12-29). Three long suspends since the first case, of 10 h 06, 16 h 53 and 8 h 33, went without a drop.
 
 ## Credits
 

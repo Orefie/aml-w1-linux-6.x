@@ -40,7 +40,7 @@ Throughput on 5 GHz, 80 MHz: 182 to 195 Mbit/s sent, 186 to 196 received.
 | 5 GHz channels 100 to 144 | not available: the driver does not declare them |
 | `iw set txpower` | no effect |
 
-Details, test conditions and open problems: [docs/LINUX_6.18.md](docs/LINUX_6.18.md).
+Details, test conditions and known limits: [docs/LINUX_6.18.md](docs/LINUX_6.18.md).
 
 ## Will it run on my box?
 
