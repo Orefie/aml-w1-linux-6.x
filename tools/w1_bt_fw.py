@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 Orefie
 """Patch the W1 Bluetooth firmware 5a.30 so that it sleeps while the host sleeps.
 
     w1_bt_fw.py w1_bt_fw_uart.bin w1_bt_fw_uart-sleep.bin

@@ -87,7 +87,7 @@ What was wrong, what the commit does, and how we know. "Code reading" means that
 Bluetooth works on our box with Linux 6.18, together with this Wi-Fi driver, but **not with the Bluetooth modules of this repository**. We use:
 
 - `hci_uart` with `hci_aml`, both part of the Linux kernel;
-- `sdio_bt`, the small module of the vendor driver that powers the Bluetooth side of the chip. It is in `wifi/w1/bt`, with one fix of ours: it tells the firmware that the host is awake again after a suspend.
+- `sdio_bt`, the small module of the vendor driver that powers the Bluetooth side of the chip. It is in `wifi/w1/bt`, with one fix of ours: it tells the firmware that the host is awake again after a suspend. License: the module declares itself GPL, but its files, by Amlogic, carry no license header. The Khadas copy of this driver refers to a `LICENSE` file that is not published with it. We added no header in Amlogic's place.
 
 Bluetooth firmware (`aml/w1_bt_fw_uart.bin`), unmodified for the tests above. Since 2026-12-30 we also try a patched `5a.30` that sleeps while the host is suspended: see [W1_BT_FIRMWARE.md](W1_BT_FIRMWARE.md). The version is the one the kernel prints as `fw_version: date =`:
 
