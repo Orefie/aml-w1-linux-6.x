@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0
+// Copyright (C) 2026 Orefie
 /*
  * Run the 32.768 kHz Wi-Fi clock of the Amlogic S905W2 from the 24 MHz crystal
  *

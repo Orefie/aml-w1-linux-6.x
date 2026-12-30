@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 Orefie
 """Patch the W1 Wi-Fi firmware so that a magic packet wakes the host.
 
     w1_wowlan_fw.py firmware/w1_wifi_fw.bin w1_wifi_fw-wowlan.bin
