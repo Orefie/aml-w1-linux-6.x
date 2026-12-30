@@ -13,7 +13,7 @@ This branch is the W1 Wi-Fi driver of `master` ported to Linux 6.18, plus fixes,
 - The last fixes (scan, TX power) came after these tests. With them: 6 short suspends on 5 GHz, over two builds, all ended by a magic packet, and the 2.4 GHz figures above. Not tested again with them: access point mode, full throughput on 5 GHz.
 - Not tested yet with this version: WPA3, suspends of several hours, `restart a chip whose frames all fail` on a real failure (simulated only).
 - Figures: those of the older fixes, up to `b96343f`, come from an earlier 6.18 tree of ours with debug code, where the receive level (`follow the AP signal level on 2.4 GHz`) was polled instead of updated from beacons. The later ones come from this driver, some with extra test parameters.
-- Hardware used: Tanix TX3 (S905W2, W155S1), WPA2 and WPA3, 2.4 and 5 GHz.
+- Hardware used: Tanix W2 (S905W2, W155S1), WPA2 and WPA3, 2.4 and 5 GHz.
 - The wake-on-WLAN tests used a firmware we modified: a longer wake pulse on the host GPIO, a wake-up on group rekey, and DTIM listening. That firmware is not included, but [W1_WOWLAN_FIRMWARE.md](W1_WOWLAN_FIRMWARE.md) explains how to build it. The original firmware does not wake the host on a magic packet.
 
 ## Fixes
@@ -87,9 +87,9 @@ What was wrong, what the commit does, and how we know. "Code reading" means that
 Bluetooth works on our box with Linux 6.18, together with this Wi-Fi driver, but **not with the Bluetooth modules of this repository**. We use:
 
 - `hci_uart` with `hci_aml`, both part of the Linux kernel;
-- `sdio_bt`, the small module of the vendor driver that powers the Bluetooth side of the chip.
+- `sdio_bt`, the small module of the vendor driver that powers the Bluetooth side of the chip. It is in `wifi/w1/bt`, with one fix of ours: it tells the firmware that the host is awake again after a suspend.
 
-Bluetooth firmware (`aml/w1_bt_fw_uart.bin`), unmodified. The version is the one the kernel prints as `fw_version: date =`:
+Bluetooth firmware (`aml/w1_bt_fw_uart.bin`), unmodified for the tests above. Since 2026-12-30 we also try a patched `5a.30` that sleeps while the host is suspended: see [W1_BT_FIRMWARE.md](W1_BT_FIRMWARE.md). The version is the one the kernel prints as `fw_version: date =`:
 
 | Version | Released | SHA-256 | Where |
 |---|---|---|---|
@@ -109,6 +109,7 @@ The Bluetooth modules of this repository (`core/`, `transport/`, `platform/`) ar
 ## Credits
 
 - [sotux/aml_bt_modern](https://github.com/sotux/aml_bt_modern): the mac80211 driver this is based on
+- [unifreq/linux-6.18.y](https://github.com/unifreq/linux-6.18.y): `wifi/w1/bt`, added there by w2xg2022
 - [AmakerGame/w1-aml-6.18](https://github.com/AmakerGame/w1-aml-6.18): `wifi/w1/vmac/wifi_dt.c`
 - [CoreELEC/w1-aml](https://github.com/CoreELEC/w1-aml): vendor driver used as reference
 - [Khadas](https://github.com/khadas), who publish the Amlogic drivers and firmware with their history. We used them a lot:

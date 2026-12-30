@@ -2,7 +2,7 @@
 
 Small module for boxes whose W1 chip freezes in deep sleep. Linux derives the 32.768 kHz clock of the chip (PWM E, GPIOX_16) from a PLL that seems to stop during suspend. The module switches it to the 24 MHz crystal, with the same two alternating periods as the vendor kernel.
 
-**Tested on one model only**: Tanix TX3 (S905W2, W155S1), Linux 6.18. It writes to clock registers, so use it at your own risk.
+**Tested on one model only**: Tanix W2 (S905W2, W155S1), Linux 6.18. It writes to clock registers, so use it at your own risk.
 
 ## Use
 

@@ -2,7 +2,7 @@
 
 The stock firmware does not wake the host on a magic packet: while asleep it only reacts to mDNS queries for Chromecast and AirPlay. `tools/w1_wowlan_fw.py` patches it. The patched file is not distributed here, you build it from `firmware/w1_wifi_fw.bin`.
 
-**Tested on one model only**: Tanix TX3 (S905W2, W155S1), Linux 6.18, with this driver. Other boxes may use another wake line or need another pulse length. You use it at your own risk.
+**Tested on one model only**: Tanix W2 (S905W2, W155S1), Linux 6.18, with this driver. Other boxes may use another wake line or need another pulse length. You use it at your own risk.
 
 ## Firmware version
 
@@ -17,7 +17,7 @@ The script only accepts Amlogic's W1 Wi-Fi firmware **v1.8.0 of 2025-02-14**, th
 sha256sum /lib/firmware/aml/w1_wifi_fw.bin
 ```
 
-The Bluetooth firmware is another file and is not touched: see [Bluetooth](LINUX_6.18.md#bluetooth).
+The Bluetooth firmware is another file and is not touched: see [W1_BT_FIRMWARE.md](W1_BT_FIRMWARE.md).
 
 ## Build and install
 
