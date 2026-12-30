@@ -7,7 +7,7 @@ With the stock firmware, the Bluetooth processor of the chip keeps running while
 ## What you need
 
 - The Bluetooth firmware **`5a.30` of 2025-11-19**. It is not in this repository. Khadas publishes it: [`w1_bt_fw_uart.bin`](https://github.com/khadas/android_common_driver_modules_wifi_bt_bt_amlogic_sdio_driver_bt/blob/a8ee9c62ae2c7092b8f1be54becef89178b8443f/w1_bt_fw_uart.bin). The script refuses any other version, including `firmware/w1_bt_fw_uart.bin` of this repository.
-- `sdio_bt` from `wifi/w1/bt`, with `hci_uart` and `hci_aml` of the kernel. `sdio_bt` tells the firmware when the host sleeps and when it is awake again. Without it the patch does nothing.
+- `sdio_bt` from `wifi/w1/bt`, with `hci_uart` and `hci_aml` of the kernel, patched for the W155S1: see [Bluetooth](LINUX_6.18.md#bluetooth). `sdio_bt` tells the firmware when the host sleeps and when it is awake again. Without it the patch does nothing.
 
 | File | SHA-256 |
 |---|---|
