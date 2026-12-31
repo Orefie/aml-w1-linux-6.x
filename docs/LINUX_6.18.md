@@ -4,15 +4,16 @@ This branch is the W1 Wi-Fi driver of `master` ported to Linux 6.18, plus fixes,
 
 ## State
 
-State on 2026-12-30. Hardware: Tanix W2 (S905W2, W155S1), one model only.
+State on 2026-12-31. Hardware: Tanix W2 (S905W2, W155S1), one model only.
 
 - **Build**: Linux 6.18.71, arm64, GCC 14, no error.
-- **In use** on one box, with Linux 6.18.71 and this exact code, plus three read-only module parameters of ours.
+- **In use** on two boxes, with Linux 6.18.71 and this exact code, plus three read-only module parameters of ours.
 
 | Test | Result | Code |
 |---|---|---|
 | Bluetooth audio (aptX HD) with Wi-Fi sending, then receiving at full speed, 15 s each: 5 GHz, 2.4 GHz, 2.4 GHz with the phone 4 m away | no packet lost | this one |
 | Night suspend of 8 h 33 on 5 GHz | woken by a direct magic packet in 1.4 s, no chip restart | same driver, Linux 6.18.67 |
+| Long suspends on 5 GHz, on two boxes: 10 h 15, 6 h 50 and 1 h 22 | Wi-Fi connected after each one, no chip restart. The 1 h 22 one was ended by a broadcast magic packet in 1.9 s, the 10 h 15 one by the remote control | this one, Linux 6.18.71 |
 | Short suspends on 5 GHz, with the last three fixes | 6 out of 6 | same, over two builds |
 | Short suspends, 9 of them right after a forced chip restart, 2 after access point mode | 13 out of 13 | before the last three fixes |
 | Throughput on 5 GHz, 80 MHz | 182 to 195 Mbit/s sent, 186 to 196 received | before the last three fixes |
@@ -21,7 +22,7 @@ State on 2026-12-30. Hardware: Tanix W2 (S905W2, W155S1), one model only.
 
 The last three fixes are `c05b7e7`, `226f889` and `7d4494e`, on 2.4 GHz reception and power.
 
-**Not tested**: WPA3 with this version, suspend with Linux 6.18.71, wake-up on 2.4 GHz, `restart a chip whose frames all fail` on a real failure (simulated only). Wi-Fi Direct, monitor mode, WEP and TKIP come from the original driver and were never tested by us.
+**Not tested**: WPA3 with this version, wake-up on 2.4 GHz, `restart a chip whose frames all fail` on a real failure (simulated only). Wi-Fi Direct, monitor mode, WEP and TKIP come from the original driver and were never tested by us.
 
 **About the figures in the tables below**: those of the older fixes, up to `b96343f`, come from an earlier 6.18 tree of ours with debug code, where the receive level (`follow the AP signal level on 2.4 GHz`) was polled instead of updated from beacons. The later ones come from this driver, some with extra test parameters.
 
@@ -49,41 +50,41 @@ What was wrong, what the commit does, and how we know. "Code reading" means that
 | Problem | Fix | Evidence | Commit | Upstream |
 |---|---|---|---|---|
 | Kernel crash on a disconnect: frames freed while the TX worker or the chip still used them | lock, and keep the slots of frames the chip owns | 28 disconnects, no fault | [`7f7375a`](https://github.com/Orefie/aml-w1-linux-6.x/commit/7f7375a), [`4f0e672`](https://github.com/Orefie/aml-w1-linux-6.x/commit/4f0e672) | #4, merged |
-| Kernel warning when an aggregation session is stopped with the chip stopped | report success | 60 disconnects, no warning | [`b96343f`](https://github.com/Orefie/aml-w1-linux-6.x/commit/b96343f) | #5, open |
-| Chip that stops answering: the interface stays up, nothing passes | detect it and restart the chip | forced and real cases | [`a80f203`](https://github.com/Orefie/aml-w1-linux-6.x/commit/a80f203) | #5, open |
-| A second chip restart in a row failed | power the Wi-Fi part off first | 16 restarts out of 16 | [`23822f1`](https://github.com/Orefie/aml-w1-linux-6.x/commit/23822f1) | #5, open |
-| Every frame fails and nothing happens | restart the chip if the AP is still heard | simulated failure only | [`ebc5cdd`](https://github.com/Orefie/aml-w1-linux-6.x/commit/ebc5cdd) | #5, open |
-| Chip left running after `rmmod`: the next load could fail | power it off | 1 failed load out of 11, then 0 out of 70 | [`553d1c8`](https://github.com/Orefie/aml-w1-linux-6.x/commit/553d1c8) | #5, open |
-| A mute chip blocks power-off and reboot | give up after 3 s | tested on hardware | [`a9bf501`](https://github.com/Orefie/aml-w1-linux-6.x/commit/a9bf501) | #5, open |
-| The driver still talks to the chip while it is powered off | stop the driver first | tested on hardware | [`f43d260`](https://github.com/Orefie/aml-w1-linux-6.x/commit/f43d260) | #5, open |
-| Data of a failed SDIO read used as if it were good | check, and retry up to 3 times | tested on hardware | [`e3c8f32`](https://github.com/Orefie/aml-w1-linux-6.x/commit/e3c8f32) | #5, open |
+| Kernel warning when an aggregation session is stopped with the chip stopped | report success | 60 disconnects, no warning | [`b96343f`](https://github.com/Orefie/aml-w1-linux-6.x/commit/b96343f) | #5, merged |
+| Chip that stops answering: the interface stays up, nothing passes | detect it and restart the chip | forced and real cases | [`a80f203`](https://github.com/Orefie/aml-w1-linux-6.x/commit/a80f203) | #5, merged |
+| A second chip restart in a row failed | power the Wi-Fi part off first | 16 restarts out of 16 | [`23822f1`](https://github.com/Orefie/aml-w1-linux-6.x/commit/23822f1) | #5, merged |
+| Every frame fails and nothing happens | restart the chip if the AP is still heard | simulated failure only | [`ebc5cdd`](https://github.com/Orefie/aml-w1-linux-6.x/commit/ebc5cdd) | #5, merged |
+| Chip left running after `rmmod`: the next load could fail | power it off | 1 failed load out of 11, then 0 out of 70 | [`553d1c8`](https://github.com/Orefie/aml-w1-linux-6.x/commit/553d1c8) | #5, merged |
+| A mute chip blocks power-off and reboot | give up after 3 s | tested on hardware | [`a9bf501`](https://github.com/Orefie/aml-w1-linux-6.x/commit/a9bf501) | #5, merged |
+| The driver still talks to the chip while it is powered off | stop the driver first | tested on hardware | [`f43d260`](https://github.com/Orefie/aml-w1-linux-6.x/commit/f43d260) | #5, merged |
+| Data of a failed SDIO read used as if it were good | check, and retry up to 3 times | tested on hardware | [`e3c8f32`](https://github.com/Orefie/aml-w1-linux-6.x/commit/e3c8f32) | #5, merged |
 | RX buffers may come from vmalloc, but are used for DMA | `kmalloc` | code reading | [`4e82fa8`](https://github.com/Orefie/aml-w1-linux-6.x/commit/4e82fa8) | #4, merged |
-| Dropped frames are not reported to mac80211 | report them | code reading | [`c846365`](https://github.com/Orefie/aml-w1-linux-6.x/commit/c846365) | #5, open |
+| Dropped frames are not reported to mac80211 | report them | code reading | [`c846365`](https://github.com/Orefie/aml-w1-linux-6.x/commit/c846365) | #5, merged |
 
 ### Sending and receiving
 
 | Problem | Fix | Evidence | Commit | Upstream |
 |---|---|---|---|---|
-| Two calibrations in a row during a scan: most frames lost, then a mute chip | load the saved calibration | 192 Mbit/s with scans under load, no silence | [`c3b6da5`](https://github.com/Orefie/aml-w1-linux-6.x/commit/c3b6da5) | #5, open |
-| Aggregates longer than the 5.484 ms allowed: lost, and one chip hang | limit the air time, with the right bandwidth | 49 % and 69 % lost at MCS 1 and 0, then 0 %; 100 connections, no hang | [`7d213ca`](https://github.com/Orefie/aml-w1-linux-6.x/commit/7d213ca), [`0b5cd41`](https://github.com/Orefie/aml-w1-linux-6.x/commit/0b5cd41) | #5, open |
-| A single long A-MSDU is still too long at the slowest rates | use a faster rate for it | 6 to 42 per run, then 0 | [`6378c0b`](https://github.com/Orefie/aml-w1-linux-6.x/commit/6378c0b) | #5, open |
-| No slower rate to fall back on; tries counted on the wrong rate | add one, and report each rate used | 92 % and 96 % lost, then 0.2 % at most | [`4bd36fd`](https://github.com/Orefie/aml-w1-linux-6.x/commit/4bd36fd) | #5, open |
-| TX error event ignored, the transmitter stays locked | answer at once | 260 to 299 events per run, no silence | [`06a67f3`](https://github.com/Orefie/aml-w1-linux-6.x/commit/06a67f3) | #5, open |
+| Two calibrations in a row during a scan: most frames lost, then a mute chip | load the saved calibration | 192 Mbit/s with scans under load, no silence | [`c3b6da5`](https://github.com/Orefie/aml-w1-linux-6.x/commit/c3b6da5) | #5, merged |
+| Aggregates longer than the 5.484 ms allowed: lost, and one chip hang | limit the air time, with the right bandwidth | 49 % and 69 % lost at MCS 1 and 0, then 0 %; 100 connections, no hang | [`7d213ca`](https://github.com/Orefie/aml-w1-linux-6.x/commit/7d213ca), [`0b5cd41`](https://github.com/Orefie/aml-w1-linux-6.x/commit/0b5cd41) | #5, merged |
+| A single long A-MSDU is still too long at the slowest rates | use a faster rate for it | 6 to 42 per run, then 0 | [`6378c0b`](https://github.com/Orefie/aml-w1-linux-6.x/commit/6378c0b) | #5, merged |
+| No slower rate to fall back on; tries counted on the wrong rate | add one, and report each rate used | 92 % and 96 % lost, then 0.2 % at most | [`4bd36fd`](https://github.com/Orefie/aml-w1-linux-6.x/commit/4bd36fd) | #5, merged |
+| TX error event ignored, the transmitter stays locked | answer at once | 260 to 299 events per run, no silence | [`06a67f3`](https://github.com/Orefie/aml-w1-linux-6.x/commit/06a67f3) | #5, merged |
 | Channel changed with frames still queued | wait for them in `flush` | 973 and 1313 failed frames, then 111 and 133 | [`99ef85f`](https://github.com/Orefie/aml-w1-linux-6.x/commit/99ef85f) | #4, merged |
 | 2.4 GHz reception swamped by Bluetooth | follow the AP signal level | 0.1 to 5.6 MB/s | [`897ef0a`](https://github.com/Orefie/aml-w1-linux-6.x/commit/897ef0a) | #4, merged |
-| Reception collapses during a scan, 2.4 GHz with Bluetooth audio | full sensitivity on the other channels only | 0 to 21 Mbit/s, then 29 to 38 | [`c05b7e7`](https://github.com/Orefie/aml-w1-linux-6.x/commit/c05b7e7) | #5, open |
-| Bluetooth audio broken up on 2.4 GHz while receiving: our own TX power, probably the block acks, covers the phone | power table values halved when the AP is near | 90 to 121 packets lost out of about 500, then 0 (channel 1); 195 to 229, then 0 (channel 6) | [`226f889`](https://github.com/Orefie/aml-w1-linux-6.x/commit/226f889), [`7d4494e`](https://github.com/Orefie/aml-w1-linux-6.x/commit/7d4494e) | #5, open |
-| Frames dropped after 0.3 s | 1 s, as the vendor driver | no measured gain, no loss | [`1b40431`](https://github.com/Orefie/aml-w1-linux-6.x/commit/1b40431) | #5, open |
+| Reception collapses during a scan, 2.4 GHz with Bluetooth audio | full sensitivity on the other channels only | 0 to 21 Mbit/s, then 29 to 38 | [`c05b7e7`](https://github.com/Orefie/aml-w1-linux-6.x/commit/c05b7e7) | #5, merged |
+| Bluetooth audio broken up on 2.4 GHz while receiving: our own TX power, probably the block acks, covers the phone | power table values halved when the AP is near | 90 to 121 packets lost out of about 500, then 0 (channel 1); 195 to 229, then 0 (channel 6) | [`226f889`](https://github.com/Orefie/aml-w1-linux-6.x/commit/226f889), [`7d4494e`](https://github.com/Orefie/aml-w1-linux-6.x/commit/7d4494e) | #5, merged |
+| Frames dropped after 0.3 s | 1 s, as the vendor driver | no measured gain, no loss | [`1b40431`](https://github.com/Orefie/aml-w1-linux-6.x/commit/1b40431) | #5, merged |
 
 ### Security and connection
 
 | Problem | Fix | Evidence | Commit | Upstream |
 |---|---|---|---|---|
 | Link lost at the second group rekey | keep the active group key | 3 drops out of 3, then 4 rekeys without a drop | [`af510bb`](https://github.com/Orefie/aml-w1-linux-6.x/commit/af510bb) | #2, merged |
-| WPA3/PMF: no key in the chip, so no wake-up | give it the data keys | tested on hardware | [`e7baee0`](https://github.com/Orefie/aml-w1-linux-6.x/commit/e7baee0) | #5, open |
-| Replayed frames are not checked | let mac80211 check the packet number | tested on hardware, except a real replay | [`e23ae94`](https://github.com/Orefie/aml-w1-linux-6.x/commit/e23ae94) | #5, open |
-| Packet number restarted from 0 with the same key during suspend | hand our number over | tested on hardware | [`1a6d043`](https://github.com/Orefie/aml-w1-linux-6.x/commit/1a6d043) | #5, open |
-| After access point mode, the key is refused by the chip | set the chip up again | 0 out of 2, then 5 out of 5 | [`eefa25e`](https://github.com/Orefie/aml-w1-linux-6.x/commit/eefa25e) | #5, open |
+| WPA3/PMF: no key in the chip, so no wake-up | give it the data keys | tested on hardware | [`e7baee0`](https://github.com/Orefie/aml-w1-linux-6.x/commit/e7baee0) | #5, merged |
+| Replayed frames are not checked | let mac80211 check the packet number | tested on hardware, except a real replay | [`e23ae94`](https://github.com/Orefie/aml-w1-linux-6.x/commit/e23ae94) | #5, merged |
+| Packet number restarted from 0 with the same key during suspend | hand our number over | tested on hardware | [`1a6d043`](https://github.com/Orefie/aml-w1-linux-6.x/commit/1a6d043) | #5, merged |
+| After access point mode, the key is refused by the chip | set the chip up again | 0 out of 2, then 5 out of 5 | [`eefa25e`](https://github.com/Orefie/aml-w1-linux-6.x/commit/eefa25e) | #5, merged |
 
 ### Suspend and wake-up
 
@@ -91,12 +92,12 @@ What was wrong, what the commit does, and how we know. "Code reading" means that
 |---|---|---|---|---|
 | No traffic after a real suspend | read the pointers from the right word | traffic resumes | [`b9ea454`](https://github.com/Orefie/aml-w1-linux-6.x/commit/b9ea454) | #4, merged |
 | Unicast magic packet missed when the AID is not 1 | give the real AID | 0 out of 3, then 3 out of 3 | [`4694e1f`](https://github.com/Orefie/aml-w1-linux-6.x/commit/4694e1f) | #3, merged |
-| Broadcast magic packet never received; Bluetooth audio cut by the first fix | keep-alive frames, and fixed radio sharing | 0 out of 34, then none missed; 46 % of audio lost, then 0 | [`e23d4a5`](https://github.com/Orefie/aml-w1-linux-6.x/commit/e23d4a5) | #5, open |
-| No wake-up after a chip restart | put the wake pin back | 0 out of 8, then 9 out of 9 | [`bcbb18b`](https://github.com/Orefie/aml-w1-linux-6.x/commit/bcbb18b) | #5, open |
-| Dead receive path after resume; host waking up by itself | send the beacon interval, alarm off | dead 12 times out of 60, then 1 out of 20; woke up 20 out of 20, then 0 out of 20 | [`dc30e38`](https://github.com/Orefie/aml-w1-linux-6.x/commit/dc30e38) | #5, open |
-| RX position read too late on resume | same order as the vendor driver | 4 out of 4, reason not understood | [`dce50a1`](https://github.com/Orefie/aml-w1-linux-6.x/commit/dce50a1) | #5, open |
-| Reading a sleeping chip freezes it | leave it alone | tested on hardware | [`bd4e0d2`](https://github.com/Orefie/aml-w1-linux-6.x/commit/bd4e0d2) | #5, open |
-| Suspend refused: the suspend settings stay | restore them | code reading | [`aea8ab5`](https://github.com/Orefie/aml-w1-linux-6.x/commit/aea8ab5) | #5, open |
+| Broadcast magic packet never received; Bluetooth audio cut by the first fix | keep-alive frames, and fixed radio sharing | 0 out of 34, then none missed; 46 % of audio lost, then 0 | [`e23d4a5`](https://github.com/Orefie/aml-w1-linux-6.x/commit/e23d4a5) | #5, merged |
+| No wake-up after a chip restart | put the wake pin back | 0 out of 8, then 9 out of 9 | [`bcbb18b`](https://github.com/Orefie/aml-w1-linux-6.x/commit/bcbb18b) | #5, merged |
+| Dead receive path after resume; host waking up by itself | send the beacon interval, alarm off | dead 12 times out of 60, then 1 out of 20; woke up 20 out of 20, then 0 out of 20 | [`dc30e38`](https://github.com/Orefie/aml-w1-linux-6.x/commit/dc30e38) | #5, merged |
+| RX position read too late on resume | same order as the vendor driver | 4 out of 4, reason not understood | [`dce50a1`](https://github.com/Orefie/aml-w1-linux-6.x/commit/dce50a1) | #5, merged |
+| Reading a sleeping chip freezes it | leave it alone | tested on hardware | [`bd4e0d2`](https://github.com/Orefie/aml-w1-linux-6.x/commit/bd4e0d2) | #5, merged |
+| Suspend refused: the suspend settings stay | restore them | code reading | [`aea8ab5`](https://github.com/Orefie/aml-w1-linux-6.x/commit/aea8ab5) | #5, merged |
 
 ### Platform
 

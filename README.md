@@ -9,7 +9,7 @@ It is a fork of [sotux/aml_bt_modern](https://github.com/sotux/aml_bt_modern), w
 - wake-up of the box by a magic packet over Wi-Fi, with a script that patches the firmware;
 - `sdio_bt`, the module that Bluetooth needs, and a script that lets the Bluetooth firmware sleep during suspend.
 
-Eight of the 37 commits are merged in sotux's repository. The other 29 are proposed in [pull request 5](https://github.com/sotux/aml_bt_modern/pull/5).
+The 37 commits sent to sotux are all merged in his repository, the last 29 with [pull request 5](https://github.com/sotux/aml_bt_modern/pull/5).
 
 ## What the fixes change
 
