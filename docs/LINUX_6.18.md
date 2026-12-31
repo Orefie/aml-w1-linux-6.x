@@ -27,16 +27,16 @@ The last three fixes are `c05b7e7`, `226f889` and `7d4494e`, on 2.4 GHz receptio
 
 ### Our kernel is not a plain 6.18
 
-The tests above were run with these changes to the kernel, except the last one, which only the newest tests had. They are not in this repository.
+The tests above were run with these changes to the kernel, except the last one, which only the newest tests had. They are not in this repository, but in the one of our box image: the last column links to each patch. Each one applies on its own to the official Linux 6.18.71, but we only built and tested them together. `0011` and `0014` are based on the work of w2xg2022 in [unifreq/linux-6.18.y](https://github.com/unifreq/linux-6.18.y), with our changes; the other three are ours.
 
-| Part | Change | Needed? |
-|---|---|---|
-| `hci_aml` | support of the W155S1 | yes, for Bluetooth: see [Bluetooth](#bluetooth) |
-| `hci_aml` | channel assessment of the chip turned off: it squeezed Bluetooth onto Wi-Fi channel 1 | for Wi-Fi and Bluetooth together on 2.4 GHz |
-| `pwm-meson` | 32 kHz clock of the chip taken from the crystal | for suspend on the S905W2. The module in [contrib/s4-wifi-clk32k](../contrib/s4-wifi-clk32k/README.md) does the same |
-| `meson-gx-mmc` | SDIO tuning in the middle of the good range, not at its edge | not known on other boxes. The bus runs at 200 MHz |
-| `mac80211` | software keys counted again after a chip restart | with WPA3: without it, a kernel warning, then connections that freeze |
-| `bluetooth` | a refused disconnection is reported | without it, the box can stay unreachable over Bluetooth after a disconnect |
+| Part | Change | Needed? | Patch |
+|---|---|---|---|
+| `hci_aml` | support of the W155S1 | yes, for Bluetooth: see [Bluetooth](#bluetooth) | [`0014`](https://github.com/Orefie/lossless-sound-box-tanix-w2/blob/main/noyau/correctifs/0014-Bluetooth-hci_aml-support-the-W155S1.patch) |
+| `hci_aml` | channel assessment of the chip turned off: it squeezed Bluetooth onto Wi-Fi channel 1 | for Wi-Fi and Bluetooth together on 2.4 GHz | in `0014` |
+| `pwm-meson` | 32 kHz clock of the chip taken from the crystal | for suspend on the S905W2. The module in [contrib/s4-wifi-clk32k](../contrib/s4-wifi-clk32k/README.md) does the same. The patch only acts if the PWM node of the device tree has `lsb,clk32k-xtal` | [`0010`](https://github.com/Orefie/lossless-sound-box-tanix-w2/blob/main/noyau/correctifs/0010-pwm-meson-32.768-kHz-Wi-Fi-clock-from-the-crystal.patch) |
+| `meson-gx-mmc` | SDIO tuning in the middle of the good range, not at its edge, and SDIO requests completed in the interrupt | not known on other boxes. The bus runs at 200 MHz. The tuning also applies to the eMMC | [`0011`](https://github.com/Orefie/lossless-sound-box-tanix-w2/blob/main/noyau/correctifs/0011-mmc-meson-gx-centred-tuning-and-SDIO-completion-in-t.patch) |
+| `mac80211` | software keys counted again after a chip restart | with WPA3: without it, a kernel warning, then connections that freeze | [`0012`](https://github.com/Orefie/lossless-sound-box-tanix-w2/blob/main/noyau/correctifs/0012-wifi-mac80211-count-software-keys-again-after-a-resu.patch) |
+| `bluetooth` | a refused disconnection is reported | without it, the box can stay unreachable over Bluetooth after a disconnect | [`0013`](https://github.com/Orefie/lossless-sound-box-tanix-w2/blob/main/noyau/correctifs/0013-Bluetooth-report-the-disconnection-when-the-controll.patch) |
 
 The wake-on-WLAN tests also used the patched firmware of [W1_WOWLAN_FIRMWARE.md](W1_WOWLAN_FIRMWARE.md). The original firmware does not wake the host on a magic packet.
 
@@ -110,7 +110,7 @@ What was wrong, what the commit does, and how we know. "Code reading" means that
 
 Bluetooth works on our box with Linux 6.18, together with this Wi-Fi driver, but **not with the Bluetooth modules of this repository**. It needs:
 
-1. **`hci_uart` with `hci_aml`**, from the kernel, **patched for the W155S1**. Linux 6.18 only knows the W155S2 and W265S2. The support was written by w2xg2022 for [unifreq/linux-6.18.y](https://github.com/unifreq/linux-6.18.y), commit [`879b591c19`](https://github.com/unifreq/linux-6.18.y/commit/879b591c19), which contains more than this driver. We added the change to the channel assessment listed above.
+1. **`hci_uart` with `hci_aml`**, from the kernel, **patched for the W155S1**. Linux 6.18 only knows the W155S2 and W265S2. The support was written by w2xg2022 for [unifreq/linux-6.18.y](https://github.com/unifreq/linux-6.18.y), commit [`879b591c19`](https://github.com/unifreq/linux-6.18.y/commit/879b591c19), which contains more than this driver. We added the change to the channel assessment listed above. Our version is a single patch: [`0014`](https://github.com/Orefie/lossless-sound-box-tanix-w2/blob/main/noyau/correctifs/0014-Bluetooth-hci_aml-support-the-W155S1.patch).
 2. **A device tree node** under the UART of the chip, `compatible = "amlogic,w155s1-bt"`, with `firmware-name = "aml/w1_bt_fw_uart.bin"`, a 32 kHz clock and `vddio-supply`.
 3. **`sdio_bt`**, from `wifi/w1/bt`. It powers the Bluetooth side of the chip: load it after `aml_w1_mac80211` and before `hci_uart`. We added one fix: it tells the firmware that the host is awake again after a suspend.
 4. **The firmware**, in `/lib/firmware/aml/w1_bt_fw_uart.bin`. The kernel prints its version as `fw_version: date =`:
